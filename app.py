@@ -15,6 +15,7 @@ from solver.examples import list_examples
 from solver.graphical import graphical_to_dict, solve_graphical
 from solver.model import LP, fmt
 from solver.parser import operator_hints, parse_lp
+from solver.postoptimal import all_derivations, z_curve
 from solver.sensitivity import sensitivity_report, what_if
 from solver.simplex import solve
 from solver.verify_docplex import solve_with_docplex
@@ -153,6 +154,26 @@ def create_app():
         """Return all optimality and validity ranges."""
         lp = load_model(request_data())
         return ok_response(**sensitivity_report(lp))
+
+    @app.route("/api/postoptimal", methods=["POST"])
+    def api_postoptimal():
+        """Return the Chapter 4 course derivation for every coefficient and b."""
+        data = request_data()
+        lp = load_model(data)
+        lang = data.get("lang", "fr")
+        return ok_response(**all_derivations(lp, lang=lang))
+
+    @app.route("/api/zcurve", methods=["POST"])
+    def api_zcurve():
+        """Return the exact objective curve along one parameter."""
+        data = request_data()
+        lp = load_model(data)
+        for field in ("kind", "index", "delta_min", "delta_max"):
+            if field not in data:
+                raise ValueError("Send kind, index, delta_min and delta_max.")
+        curve = z_curve(lp, data["kind"], int(data["index"]),
+                        data["delta_min"], data["delta_max"], int(data.get("n", 40)))
+        return ok_response(**curve)
 
     @app.route("/api/whatif", methods=["POST"])
     def api_whatif():
