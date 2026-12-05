@@ -84,6 +84,8 @@ function setTheme(theme) {
   const toggle = $("#theme-toggle");
   toggle.setAttribute("aria-pressed", String(theme === "dark"));
   toggle.textContent = theme === "dark" ? "☀" : "◐";
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", theme === "dark" ? "#061817" : "#0f766e");
   localStorage.setItem("lp-theme", theme);
 }
 
