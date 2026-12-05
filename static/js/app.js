@@ -7,6 +7,7 @@ const state = {
   result: null,
   dual: null,
   sensitivity: null,
+  postoptimal: null,
   compare: null,
   mode: "text",
   hints: [],
@@ -335,6 +336,7 @@ function saveSession() {
       result: state.result,
       dual: state.dual,
       sensitivity: state.sensitivity,
+      postoptimal: state.postoptimal,
       currentExample: state.currentExample,
       varSigns: state.varSigns,
       proposed: state.proposed,
@@ -360,6 +362,7 @@ function restoreSession() {
   state.result = session.result || null;
   state.dual = session.dual || null;
   state.sensitivity = session.sensitivity || null;
+  state.postoptimal = session.postoptimal || null;
   updateLineNumbers();
   parseModel(false);
   if (state.result) renderAllViews();
@@ -394,9 +397,13 @@ async function solveModel() {
     state.hints = result.hints || [];
     const dualRequest = api("/api/dual", payload).catch(() => null);
     const sensitivityRequest = api("/api/sensitivity", payload).catch(() => null);
-    const [dual, sensitivity] = await Promise.all([dualRequest, sensitivityRequest]);
+    const postoptimalRequest = api("/api/postoptimal", payload).catch(() => null);
+    const [dual, sensitivity, postoptimal] = await Promise.all([
+      dualRequest, sensitivityRequest, postoptimalRequest,
+    ]);
     state.dual = dual;
     state.sensitivity = sensitivity;
+    state.postoptimal = postoptimal;
     renderAllViews();
     pulseStep(3);
     toast(result.status === "optimal" ? "Optimal solution found." : `Status: ${result.status}.`, "success");
@@ -418,6 +425,7 @@ function renderAllViews() {
   if (typeof renderGraph === "function") renderGraph(state.result);
   if (typeof renderDual === "function") renderDual(state.dual);
   if (typeof renderSensitivity === "function") renderSensitivity(state.sensitivity);
+  if (typeof renderPostoptimal === "function") renderPostoptimal(state.postoptimal);
   if (typeof renderInterpret === "function") renderInterpret();
 }
 
@@ -429,6 +437,7 @@ function clearAll() {
   state.result = null;
   state.dual = null;
   state.sensitivity = null;
+  state.postoptimal = null;
   state.compare = null;
   state.currentExample = null;
   state.varSigns = null;
@@ -978,6 +987,97 @@ function renderSensitivity(sensitivity) {
   updateWhatIfOptions();
 }
 
+function poInterval(lower, upper) {
+  const left = lower === null || lower === undefined ? "−∞" : lower;
+  const right = upper === null || upper === undefined ? "+∞" : upper;
+  return `[${left} ; ${right}]`;
+}
+
+function poTableau(tableau) {
+  const head = tableau.columns.map((name) => `<th>${escapeHtml(name)}</th>`).join("");
+  const body = tableau.rows.map((row, rowIndex) => {
+    const cells = row.cells.map((cell, index) => {
+      const marked = tableau.delta_dependent && tableau.delta_dependent[index];
+      return `<td class="${marked ? "po-changed" : ""}">${escapeHtml(cell)}</td>`;
+    }).join("");
+    const bClass = tableau.b_dependent && tableau.b_dependent[rowIndex] ? "po-changed" : "";
+    const cbClass = tableau.cb_dependent && tableau.cb_dependent[rowIndex] ? "po-changed" : "";
+    return `<tr><td class="po-basis">${escapeHtml(row.basis)}</td><td class="${cbClass}">${escapeHtml(row.cb)}</td>${cells}<td class="${bClass}">${escapeHtml(row.b)}</td></tr>`;
+  }).join("");
+  const zj = tableau.zj.map((cell) => `<td>${escapeHtml(cell)}</td>`).join("");
+  const delta = tableau.cj_minus_zj.map((cell, index) => {
+    const marked = tableau.delta_dependent && tableau.delta_dependent[index];
+    return `<td class="${marked ? "po-changed" : ""}">${escapeHtml(cell)}</td>`;
+  }).join("");
+  return `
+    <div class="tableau-scroll po-tableau">
+      <table class="tableau">
+        <thead><tr><th>Basis</th><th>C<sub>b</sub></th>${head}<th>b</th></tr></thead>
+        <tbody>${body}
+          <tr class="po-zj"><td>Z<sub>j</sub></td><td></td>${zj}<td>${escapeHtml(tableau.z)}</td></tr>
+          <tr class="po-delta"><td>C<sub>j</sub>−Z<sub>j</sub></td><td></td>${delta}<td></td></tr>
+        </tbody>
+      </table>
+    </div>
+  `;
+}
+
+function poCard(payload) {
+  const isCost = payload.kind === "cost";
+  const classification = isCost
+    ? (payload.basic ? "basic" : "non-basic")
+    : (payload.classification === "saturated" ? "binding" : "marginal");
+  const valueLabel = isCost ? "Coefficient" : "Right-hand side";
+  const valueRange = isCost ? payload.coef_range : payload.rhs_domain;
+  const inequalities = payload.inequalities.map((item) => `<li>${escapeHtml(item.text)}</li>`).join("");
+  const price = isCost ? "" : `<span class="muted">shadow price ${escapeHtml(payload.shadow_price)}</span>`;
+  return `
+    <article class="po-card">
+      <div class="card-head row">
+        <div class="po-title">
+          <span class="po-label">${escapeHtml(payload.label)}</span>
+          <strong>${escapeHtml(payload.name)}</strong>
+          <span class="pill ${payload.classification === "marginal" ? "warn" : ""}">${escapeHtml(classification)}</span>
+          ${price}
+        </div>
+        <span class="po-range">Δ ∈ ${escapeHtml(poInterval(payload.delta_min, payload.delta_max))}</span>
+      </div>
+      <div class="po-facts">
+        <div><span class="muted">${valueLabel}</span><br>${escapeHtml(payload.label)} ∈ ${escapeHtml(poInterval(valueRange[0], valueRange[1]))}</div>
+        <div><span class="muted">Objective</span><br>Z(Δ) = ${escapeHtml(payload.z_expression)}</div>
+        <div><span class="muted">Z range</span><br>${escapeHtml(poInterval(payload.z_min, payload.z_max))}</div>
+      </div>
+      <ol class="po-inequalities">${inequalities}</ol>
+      <details class="po-details">
+        <summary>Final tableau with Δ</summary>
+        ${poTableau(payload.tableau)}
+      </details>
+      <p class="po-sentence"><strong>FR</strong> ${escapeHtml(payload.sentence_fr)}</p>
+      <p class="po-sentence muted"><strong>EN</strong> ${escapeHtml(payload.sentence_en)}</p>
+    </article>
+  `;
+}
+
+function renderPostoptimal(postoptimal) {
+  const panel = $("#panel-postoptimal");
+  if (!panel) return;
+  if (!postoptimal || postoptimal.ok === false || postoptimal.status !== "optimal") {
+    panel.innerHTML = '<div class="empty-state">Post-optimal analysis needs an optimal solution.</div>';
+    return;
+  }
+  const objective = postoptimal.objective.map(poCard).join("");
+  const rhs = postoptimal.rhs.map(poCard).join("");
+  panel.innerHTML = `
+    <h3>Chapter 4 method: put Δ in the final tableau</h3>
+    <p class="muted">Each row of the tableau gives one inequality in Δ. Solving them all keeps the current basis optimal (coefficients) or feasible (right-hand sides). No re-solve is needed.</p>
+    <h4>Objective coefficients cⱼ</h4>
+    ${objective}
+    <h4>Right-hand sides bᵢ</h4>
+    ${rhs}
+    <p class="muted po-footnote">For an equality row the artificial column plays the role of the identity column. Intervals are exact; a right-hand side is clipped at 0 like in the slides.</p>
+  `;
+}
+
 function summaryText() {
   if (!state.result) return "No model has been solved yet.";
   const result = state.result;
@@ -1032,6 +1132,25 @@ async function compareSolvers() {
   }
 }
 
+function postoptimalReport() {
+  const data = state.postoptimal;
+  if (!data || data.ok === false || data.status !== "optimal") return "";
+  const section = (items, title) => `
+    <h2>${title}</h2>
+    ${items.map((item) => `
+      <h3>${escapeHtml(item.label)} — ${escapeHtml(item.name)}</h3>
+      <p>Δ ∈ ${escapeHtml(poInterval(item.delta_min, item.delta_max))} ;
+         ${escapeHtml(item.kind === "cost" ? "coefficient" : "right-hand side")}
+         ∈ ${escapeHtml(poInterval((item.kind === "cost" ? item.coef_range : item.rhs_domain)[0], (item.kind === "cost" ? item.coef_range : item.rhs_domain)[1]))} ;
+         Z(Δ) = ${escapeHtml(item.z_expression)}.</p>
+      <ul>${item.inequalities.map((ineq) => `<li>${escapeHtml(ineq.text)}</li>`).join("")}</ul>
+      <p>${escapeHtml(item.sentence_fr)}</p>
+    `).join("")}
+  `;
+  return section(data.objective, "Post-optimal: objective coefficients") +
+    section(data.rhs, "Post-optimal: right-hand sides");
+}
+
 function reportHtml() {
   const modelText = state.model ? `${state.model.sense === "max" ? "Maximise" : "Minimise"} z = ${state.model.c.map((value, index) => `${value} ${state.model.var_names[index]}`).join(" + ")}\n${state.model.constraints.map((row) => row.text).join("\n")}` : "";
   const steps = state.result?.steps || [];
@@ -1052,6 +1171,7 @@ function reportHtml() {
     <h2>Final simplex tableau</h2>${tableau}
     ${graph ? `<h2>Graphical view</h2>${graph}` : ""}
     ${ranges}
+    ${postoptimalReport()}
   `;
 }
 
@@ -1070,7 +1190,8 @@ function bindOutputEvents() {
     if (!requireResult()) return;
     const blob = new Blob([JSON.stringify({
       model: state.model, result: state.result, dual: state.dual,
-      sensitivity: state.sensitivity, compare: state.compare,
+      sensitivity: state.sensitivity, postoptimal: state.postoptimal,
+      compare: state.compare,
     }, null, 2)], { type: "application/json" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);

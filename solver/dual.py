@@ -197,15 +197,13 @@ def shadow_prices(lp, result):
     final = result.final
     prices = []
     for i, op in enumerate(final["ops"]):
+        if op == "=":
+            column = final["artificial_of"][i]
+            prices.append(final["zj"][column].a * final["internal_sign"])
+            continue
         column = final["n"] + i
-        value = final["zj"][column]
-        price = value.a * final["internal_sign"]
-        if op == "<=":
-            prices.append(price)
-        elif op == ">=":
-            prices.append(-price)
-        else:
-            prices.append(F(0))
+        price = final["zj"][column].a * final["internal_sign"]
+        prices.append(price if op == "<=" else -price)
     return prices
 
 

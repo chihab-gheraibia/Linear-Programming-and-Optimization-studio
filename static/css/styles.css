@@ -209,6 +209,24 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .range-bar .marker { position: absolute; top: -5px; width: 4px; height: 20px; background: var(--accent); border-radius: 2px; }
 .range-value { font-family: var(--mono); font-size: .82rem; color: var(--muted); }
 
+.po-card { border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin: 14px 0; background: var(--surface); }
+.po-title { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.po-label { display: inline-grid; place-items: center; min-width: 34px; padding: 2px 8px; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font-family: var(--mono); font-weight: 750; font-size: .8rem; }
+.po-range { font-family: var(--mono); color: var(--accent); background: var(--accent-soft); padding: 4px 10px; border-radius: 999px; font-size: .82rem; white-space: nowrap; }
+.po-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 12px 0; }
+.po-facts > div { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; font-family: var(--mono); font-size: .85rem; }
+.po-inequalities { margin: 10px 0 12px; padding-left: 22px; font-family: var(--mono); font-size: .85rem; }
+.po-inequalities li { margin: 5px 0; }
+.po-details { margin: 10px 0; }
+.po-details summary { cursor: pointer; color: var(--accent); font-weight: 650; font-size: .88rem; }
+.po-tableau { margin-top: 10px; }
+.po-tableau .po-changed { background: var(--warning-soft); color: var(--warning); font-weight: 750; }
+.po-tableau .po-zj td { background: var(--surface-2); font-weight: 650; }
+.po-tableau .po-delta td { background: var(--accent-soft); font-weight: 650; }
+.po-sentence { font-size: .85rem; margin: 8px 0 0; padding-left: 10px; border-left: 3px solid var(--accent); }
+.po-sentence.muted { border-color: var(--border); }
+.po-footnote { margin-top: 18px; font-size: .82rem; }
+
 .skeleton { background: linear-gradient(90deg, var(--surface-2) 25%, var(--border) 50%, var(--surface-2) 75%); background-size: 200% 100%; animation: shimmer 1.2s infinite; border-radius: var(--radius); }
 @keyframes shimmer { to { background-position: -200% 0; } }
 .skeleton-card { height: 86px; }
