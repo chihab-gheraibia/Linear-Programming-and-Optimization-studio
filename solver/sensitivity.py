@@ -106,10 +106,17 @@ def require_optimal(result):
 
 
 def rhs_direction(result, i):
-    """Give how the tableau right-hand sides move when b_i changes by +1."""
+    """Give how the tableau right-hand sides move when b_i changes by +1.
+
+    Equality rows have no slack column, so the artificial column (which acts as
+    the identity column in the final tableau) is used instead.
+    """
     final = result.final
-    column = final["n"] + i
-    factor = 1 if final["ops"][i] == "<=" else -1 if final["ops"][i] == ">=" else 0
+    op = final["ops"][i]
+    if op == "=":
+        column, factor = final["artificial_of"][i], 1
+    else:
+        column, factor = final["n"] + i, 1 if op == "<=" else -1
     return [factor * row[column] for row in final["T"]]
 
 
