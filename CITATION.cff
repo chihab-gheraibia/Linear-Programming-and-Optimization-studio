@@ -1,0 +1,27 @@
+cff-version: 1.2.0
+message: "If you use LP Studio in teaching or research, please cite this software."
+type: software
+title: "LP Studio: exact linear programming and optimization studio"
+abstract: >-
+  LP Studio is a hand-written linear programming solver for operations research
+  courses. It combines exact rational arithmetic and a symbolic Big-M simplex
+  with a graphical method, duality, complementary slackness, sensitivity and
+  what-if analysis. A Chapter 4 post-optimal module derives the effect of every
+  coefficient and right-hand side. The vanilla JavaScript interface exports
+  vector PDF, DOCX, LaTeX, Markdown, CSV, JSON, SVG and PNG reports, and the same
+  solver runs in the browser through Pyodide.
+authors:
+  - family-names: Gheraibia
+    given-names: Chihab
+version: 1.2.0
+date-released: 2026-12-06
+repository-code: "https://github.com/chihab-gheraibia/Linear-Programming-and-Optimization-studio"
+url: "https://chihab-gheraibia.github.io/Linear-Programming-and-Optimization-studio/"
+license: MIT
+keywords:
+  - linear programming
+  - operations research
+  - simplex method
+  - sensitivity analysis
+  - optimization
+  - education
