@@ -12,6 +12,7 @@ const state = {
   mode: "text",
   hints: [],
   theme: "light",
+  palette: "teal",
   parseToken: 0,
 };
 
@@ -84,15 +85,60 @@ function setTheme(theme) {
   const toggle = $("#theme-toggle");
   toggle.setAttribute("aria-pressed", String(theme === "dark"));
   toggle.textContent = theme === "dark" ? "☀" : "◐";
-  const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "dark" ? "#061817" : "#0f766e");
+  syncThemeColour();
   localStorage.setItem("lp-theme", theme);
+}
+
+function syncThemeColour() {
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (!meta) return;
+  const accent = getComputedStyle(document.documentElement).getPropertyValue("--accent-strong").trim();
+  const background = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  meta.setAttribute("content", state.theme === "dark" ? background : accent);
 }
 
 function initTheme() {
   const saved = localStorage.getItem("lp-theme");
   const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
   setTheme(saved || (prefersDark ? "dark" : "light"));
+}
+
+const PALETTES = ["teal", "indigo", "amber", "rose", "graphite"];
+
+function setPalette(palette, persist = true) {
+  state.palette = PALETTES.includes(palette) ? palette : "teal";
+  document.documentElement.dataset.palette = state.palette;
+  $$(".palette-option").forEach((option) => {
+    option.setAttribute("aria-checked", String(option.dataset.palette === state.palette));
+  });
+  syncThemeColour();
+  if (persist) localStorage.setItem("lp-palette", state.palette);
+}
+
+function initPalette() {
+  setPalette(localStorage.getItem("lp-palette") || "teal", false);
+  const button = $("#palette-button");
+  const menu = $("#palette-menu");
+  const close = () => {
+    menu.classList.remove("is-open");
+    button.setAttribute("aria-expanded", "false");
+  };
+  button.addEventListener("click", () => {
+    const open = menu.classList.toggle("is-open");
+    button.setAttribute("aria-expanded", String(open));
+    if (open) menu.querySelector(".palette-option").focus();
+  });
+  $$(".palette-option").forEach((option) => option.addEventListener("click", () => {
+    setPalette(option.dataset.palette);
+    close();
+    button.focus();
+  }));
+  document.addEventListener("click", (event) => {
+    if (!event.target.closest(".palette-wrap")) close();
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") close();
+  });
 }
 
 function pulseStep(number) {
@@ -510,6 +556,7 @@ function bindCoreEvents() {
 
 document.addEventListener("DOMContentLoaded", () => {
   initTheme();
+  initPalette();
   bindCoreEvents();
   loadExamples();
   const savedStep = Number(localStorage.getItem("lp-step") || 1);
@@ -708,10 +755,11 @@ function renderGraph(result) {
     H - margin - ((y - bounds.minY) / (bounds.maxY - bounds.minY)) * (H - 2 * margin),
   ];
   const [originX, originY] = project(0, 0);
-  const constraints = g.lines.map((line) => {
+  const constraints = g.lines.map((line, index) => {
     const ends = lineEndpoints(line.a, line.b, line.rhs, bounds, project, W, H);
     if (!ends) return "";
-    return `<line class="constraint-line ${line.op === "=" ? "equality" : ""}" x1="${ends[0][0]}" y1="${ends[0][1]}" x2="${ends[1][0]}" y2="${ends[1][1]}"><title>${escapeHtml(line.label)}</title></line>`;
+    const colour = `line-${(index % 6) + 1}`;
+    return `<line class="constraint-line ${colour} ${line.op === "=" ? "equality" : ""}" x1="${ends[0][0]}" y1="${ends[0][1]}" x2="${ends[1][0]}" y2="${ends[1][1]}"><title>${escapeHtml(line.label)}</title></line>`;
   }).join("");
   const polygon = g.polygon.map((point) => project(point.x, point.y).join(",")).join(" ");
   const vertices = g.polygon.map((point) => {
@@ -751,6 +799,10 @@ function renderGraph(result) {
         <text id="objective-label" class="objective-label" x="${W - margin}" y="${margin - 18}" text-anchor="end"></text>
         ${vertices}
       </svg>
+    </div>
+    <div class="graph-legend">
+      ${g.lines.map((line, index) => `<span><i class="line-${(index % 6) + 1}" aria-hidden="true"></i>${escapeHtml(line.label)}</span>`).join("")}
+      <span><i class="legend-objective" aria-hidden="true"></i>objective z</span>
     </div>
     <div class="slider-row">
       <label for="objective-slider">Objective z</label>
