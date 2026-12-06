@@ -16,6 +16,9 @@ env/
 # Test caches
 .pytest_cache/
 
+# Static GitHub Pages build output
+_site/
+
 # Course documents (never commit slides or statements)
 *.pdf
 *.docx

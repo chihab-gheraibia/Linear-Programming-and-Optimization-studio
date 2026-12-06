@@ -14,3 +14,9 @@ jobs:
           python-version: "3.12"
       - name: Audit WCAG contrast of the design tokens
         run: python tools/check_contrast.py
+      - name: Check the front-end JavaScript
+        run: |
+          node --check static/js/api.js
+          node --check static/js/pyodide-worker.js
+          node --check static/js/app.js
+          node tests/test_frontend.js

@@ -32,6 +32,12 @@ try:
     from reportlab.platypus.flowables import Flowable
 except ImportError as error:
     _IMPORT_ERROR = error
+
+    class Flowable:
+        """Stand-in base class so this module imports without ReportLab."""
+
+        def __init__(self, *args, **kwargs):
+            pass
 else:
     _IMPORT_ERROR = None
 
