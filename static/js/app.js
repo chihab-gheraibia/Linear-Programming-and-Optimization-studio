@@ -39,6 +39,9 @@ function objectiveLabel(sense) {
 }
 
 async function api(path, body) {
+  if (window.LP_API && window.LP_API.request) {
+    return window.LP_API.request(path, body);
+  }
   const options = body === undefined
     ? {}
     : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) };
@@ -1333,6 +1336,9 @@ async function requestReport(format) {
   payload.notes = $("#problem-notes").value;
   payload.lang = options.language;
   payload.options = options;
+  if (window.LP_API && window.LP_API.report) {
+    return window.LP_API.report(format, payload);
+  }
   const response = await fetch(`/api/report/${format}`, {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
