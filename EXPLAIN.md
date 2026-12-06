@@ -98,19 +98,84 @@ For a right-hand side `bᵢ`, the direction vector is read from the slack/surplu
 
 Inside a valid range the optimum moves by a formula and the basis does not change. Outside it the module re-solves the changed LP and reports that the basis changed. The web sliders use this distinction, so the displayed `z` is exact in both cases.
 
-## 8. Validation
+## 8. Post-optimal derivations
 
-The project is validated in three layers:
+`solver/postoptimal.py` answers the Chapter 4 question: what happens to the
+optimal value when one data coefficient moves?
 
-1. `tests/test_engine.py` contains 34 course-based and regression tests labelled A–F. They cover parsing, graphical solution, simplex tableaux, dual rules, complementary slackness and sensitivity.
-2. `tests/fuzz_vs_scipy.py` generates 300 random LPs and compares optimal values and solutions with SciPy. SciPy is optional and is never used by the engine.
-3. `solver/verify_docplex.py` optionally compares a solved model with CPLEX through docplex. If docplex or a CPLEX runtime is absent, the Compare panel simply reports that it is unavailable.
+For an objective coefficient `cⱼ` the module reads the final tableau. If `xⱼ` is
+non-basic, its reduced cost gives the slope directly; if it is basic, the change
+propagates through the basis and the module writes the new `z` as an affine
+function of `Δ = cⱼ' − cⱼ`. For a right-hand side `bᵢ` the direction comes from
+the slack/surplus column, so `z(Δ) = z* + yᵢ·Δ` while the basis stays valid.
 
-The real TD1 Part I data and the real Series 3 Ex2 LPs are included in `solver/examples.py`, so the exact course answers are regression-tested rather than typed only into documentation.
+Every derivation returns the start and end of the validity interval, the exact
+values of the basic variables at both ends, and the formula in plain text. When
+the parameter leaves the interval the module re-solves the modified LP and flags
+that the basis changed.
 
-The §9-B exercise is kept as printed: its text contains one explicit constraint, so the test asserts one constraint and ignores the non-negativity line.
+`solver.postoptimal.z_curve()` samples `z(Δ)` with exact `Fraction` arithmetic
+across the requested window, so the interface can draw a piecewise curve that is
+exact at every breakpoint. The Chapter 4 application keeps the course range
+`b₃ ∈ [2000, 6000]`; the printed slide stops at 4400, and the difference is
+documented in the test rather than hidden.
 
-## 9. Interface map
+## 9. Reports and exports
+
+`solver/report.py` builds one content model and renders it in every format:
+
+- `report_pdf.py` lays out a vector PDF with ReportLab: cover page, table of
+  contents with page numbers, numbered sections, captions, aligned model,
+  simplex tableaux and a vector graph. The bundled DejaVu families are embedded,
+  so `Δ ≤ ≥ ∈ ∞ ⇔ α β λ` and accents render on any machine.
+- DOCX, LaTeX, Markdown, CSV and JSON reuse the same content, so the numbers and
+  wording cannot drift between formats.
+- SVG and PNG draw the two-variable graph; PNG needs Pillow, while SVG and PDF
+  stay vector.
+
+Options for title, author, institution, language, paper size, font size, colour
+mode, palette, cover, table of contents, iterations and footer are validated once
+in `solver/api_core.py`. A black-and-white mode keeps the PDF printable, and the
+report engine never prints a coefficient as `1x` — `model.linear_text()` handles
+the signs and the implicit one.
+
+## 10. Browser runtime
+
+The Pages build does not reimplement anything. `tools/build_site.py` copies the
+static assets and zips the `solver` package. In the browser, `api.js` sends the
+same JSON messages to `pyodide-worker.js`, which loads Pyodide, unpacks the zip,
+and calls `solver.api_core.handle_request` and `report_payload`. Optional
+dependencies are guarded so the package still imports: PDF and DOCX raise a
+friendly message when ReportLab or python-docx is absent.
+
+## 11. Validation
+
+The project is validated in four layers:
+
+1. `tests/test_engine.py` contains 34 course-based and regression tests labelled
+   A–F. They cover parsing, graphical solution, simplex tableaux, dual rules,
+   complementary slackness and sensitivity.
+2. `tests/test_modeling.py`, `tests/test_postoptimal.py`, `tests/test_report.py`,
+   `tests/test_report_pdf.py` and `tests/test_hosting.py` cover the Modeling Lab,
+   Chapter 4 derivations, every export format, the PDF layout and the static
+   build. The Python suite has 83 tests.
+3. `tests/fuzz_vs_scipy.py` generates 300 random LPs and compares optimal values
+   and solutions with SciPy. SciPy is optional and is never used by the engine.
+4. `solver/verify_docplex.py` optionally compares a solved model with CPLEX
+   through docplex. If docplex or a CPLEX runtime is absent, the Compare panel
+   simply reports that it is unavailable.
+
+The real TD1 Part I data and the real Series 3 Ex2 LPs are included in
+`solver/examples.py`, so the exact course answers are regression-tested rather
+than typed only into documentation.
+
+The §9-B exercise is kept as printed: its text contains one explicit constraint,
+so the test asserts one constraint and ignores the non-negativity line.
+
+The web tests also check the front-end helpers with Node and audit the design
+tokens against WCAG AA in `tools/check_contrast.py` (170 pairs, zero failures).
+
+## 12. Interface map
 
 | Panel | Engine module |
 | --- | --- |
@@ -119,6 +184,12 @@ The §9-B exercise is kept as printed: its text contains one explicit constraint
 | Graph | drawing data from `graphical.py`, SVG written in `app.js` |
 | Dual | `dual.py` plus `complementary.py` |
 | Sensitivity | `sensitivity.py` ranges and what-if answers |
+| Post-optimal | `postoptimal.py` derivations and `z_curve()` |
+| Report | `report.py` content model and all renderers |
 | Interpret | summary built from all of the above, optional `verify_docplex.py` |
 
-The interface is a single HTML page with vanilla JavaScript. It stores the last text, notes, theme and result in `localStorage`, supports light and dark themes, keyboard focus rings, responsive layouts and a print stylesheet used by the report export.
+The interface is a single HTML page with vanilla JavaScript. It stores the last
+text, notes, theme and report options in `localStorage`, supports light and dark
+themes, keyboard focus rings, responsive layouts and a print stylesheet. In the
+Pages build, `static/js/api.js` swaps the transport from `fetch` to the Pyodide
+worker without changing any panel code.
