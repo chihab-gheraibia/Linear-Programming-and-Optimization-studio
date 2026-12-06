@@ -1177,8 +1177,41 @@ function reportHtml() {
   `;
 }
 
+async function downloadReport(format) {
+  if (!requireResult()) return;
+  const payload = state.mode === "text" ? { text: $("#lp-text").value } : formToPayload();
+  payload.notes = $("#problem-notes").value;
+  payload.lang = $("#report-lang").value;
+  try {
+    const response = await fetch(`/api/report/${format}`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (!response.ok) {
+      let message = `Report failed (${response.status}).`;
+      try {
+        const data = await response.json();
+        message = data.error || message;
+      } catch (error) { /* the server did not send JSON */ }
+      throw new Error(message);
+    }
+    const blob = await response.blob();
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = `lp-studio-report.${format === "tex" ? "tex" : format}`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    toast(`${format.toUpperCase()} report downloaded.`, "success");
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
 function bindOutputEvents() {
   $("#verify-button").addEventListener("click", compareSolvers);
+  $("#export-pdf").addEventListener("click", () => downloadReport("pdf"));
+  $("#export-docx").addEventListener("click", () => downloadReport("docx"));
+  $("#export-tex").addEventListener("click", () => downloadReport("tex"));
   $("#copy-button").addEventListener("click", async () => {
     if (!requireResult()) return;
     try {

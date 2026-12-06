@@ -145,6 +145,21 @@
       </div>
       <div class="card">
         <div class="card-head row">
+          <div><p class="eyebrow">Reports</p><h3>Download the full report</h3></div>
+          <select id="report-lang" class="mini-input" aria-label="Report language" style="max-width:140px">
+            <option value="fr">Français</option>
+            <option value="en">English</option>
+          </select>
+        </div>
+        <p class="muted">PDF keeps the vector graph, DOCX is editable and LaTeX is ready for Overleaf.</p>
+        <div class="actions wrap">
+          <button id="export-pdf" class="button button-primary" type="button">Export PDF</button>
+          <button id="export-docx" class="button button-ghost" type="button">Export DOCX</button>
+          <button id="export-tex" class="button button-ghost" type="button">Export LaTeX</button>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-head row">
           <div><p class="eyebrow">Optional</p><h3>Our engine vs docplex</h3></div>
           <button id="verify-button" class="button button-ghost" type="button">Compare</button>
         </div>
@@ -153,7 +168,7 @@
       <div class="actions wrap">
         <button id="copy-button" class="button button-ghost" type="button">Copy solution</button>
         <button id="download-button" class="button button-ghost" type="button">Download JSON</button>
-        <button id="export-button" class="button button-primary" type="button">Export report</button>
+        <button id="export-button" class="button button-ghost" type="button">Print report</button>
       </div>
     </section>
   </main>

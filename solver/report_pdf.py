@@ -125,18 +125,18 @@ def _styles(font):
     return {
         "title": ParagraphStyle("title", fontName=font, fontSize=17,
                                 leading=21, spaceAfter=4, alignment=TA_CENTER,
-                                textColor=colors.HexColor("#1f3a5f")),
+                                textColor=colors.HexColor("#0f766e")),
         "subtitle": ParagraphStyle("subtitle", fontName=font, fontSize=9,
                                    leading=12, spaceAfter=10, alignment=TA_CENTER,
-                                   textColor=colors.HexColor("#5a6b7d")),
+                                   textColor=colors.HexColor("#4d6a66")),
         "heading": ParagraphStyle("heading", fontName=font, fontSize=11.5,
                                   leading=15, spaceBefore=8, spaceAfter=5,
-                                  textColor=colors.HexColor("#1f3a5f")),
+                                  textColor=colors.HexColor("#0f766e")),
         "body": ParagraphStyle("body", **common),
         "small": ParagraphStyle("small", fontName=font, fontSize=7.5,
                                 leading=10, spaceAfter=3),
         "code": ParagraphStyle("code", fontName=font, fontSize=8, leading=11,
-                               backColor=colors.HexColor("#f2f5f9"),
+                               backColor=colors.HexColor("#e6f1ee"),
                                borderPadding=5, spaceAfter=6),
     }
 
@@ -157,11 +157,11 @@ def _decorate(canvas, doc, title, labels):
     canvas.setPageCompression(0)
     canvas.saveState()
     canvas.setFont(_FONT_NAME, 7)
-    canvas.setFillColor(colors.HexColor("#5a6b7d"))
+    canvas.setFillColor(colors.HexColor("#4d6a66"))
     canvas.drawString(18 * mm, A4[1] - 12 * mm, title)
     canvas.drawRightString(A4[0] - 18 * mm, 12 * mm,
                            f"{labels['page']} {doc.page}")
-    canvas.setStrokeColor(colors.HexColor("#d7dee7"))
+    canvas.setStrokeColor(colors.HexColor("#cfe1dc"))
     canvas.line(18 * mm, A4[1] - 14 * mm, A4[0] - 18 * mm, A4[1] - 14 * mm)
     canvas.restoreState()
 
@@ -212,7 +212,7 @@ class GraphFlowable(Flowable):
         return x, y
 
     def _draw_lines(self, canvas, graph, x_limit, y_limit):
-        canvas.setStrokeColor(colors.HexColor("#8ba3bd"))
+        canvas.setStrokeColor(colors.HexColor("#7fa8a2"))
         for line in graph["lines"]:
             ends = self._endpoints(line, x_limit, y_limit)
             if len(ends) == 2:
@@ -230,13 +230,13 @@ class GraphFlowable(Flowable):
         for point in points[1:]:
             path.lineTo(*point)
         path.close()
-        canvas.setFillColor(colors.HexColor("#dceaf7"))
+        canvas.setFillColor(colors.HexColor("#d7efea"))
         canvas.drawPath(path, fill=1, stroke=0)
 
     def _draw_points(self, canvas, graph, x_limit, y_limit):
         for point in graph["polygon"]:
             position = self._project(point["x"], point["y"], x_limit, y_limit)
-            color = "#c0392b" if point["optimal"] else "#1f3a5f"
+            color = "#b3233d" if point["optimal"] else "#0f766e"
             canvas.setFillColor(colors.HexColor(color))
             canvas.circle(position[0], position[1], 3 if point["optimal"] else 2,
                           stroke=0, fill=1)
@@ -252,7 +252,7 @@ class GraphFlowable(Flowable):
         self._draw_lines(canvas, graph, x_limit, y_limit)
         self._draw_region(canvas, graph, x_limit, y_limit)
         self._draw_points(canvas, graph, x_limit, y_limit)
-        canvas.setFillColor(colors.HexColor("#5a6b7d"))
+        canvas.setFillColor(colors.HexColor("#4d6a66"))
         canvas.drawString(30, self.height - 12, self.labels["graph"])
         canvas.restoreState()
 
@@ -270,11 +270,11 @@ def simplex_table(step, styles, labels):
     table.setStyle(TableStyle([
         ("FONTNAME", (0, 0), (-1, -1), styles["small"].fontName),
         ("FONTSIZE", (0, 0), (-1, -1), 5.5),
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1f3a5f")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f766e")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#b8c4d1")),
+        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#cfe1dc")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("BACKGROUND", (0, -2), (-1, -1), colors.HexColor("#eef3f8")),
+        ("BACKGROUND", (0, -2), (-1, -1), colors.HexColor("#e6f1ee")),
     ]))
     return table
 

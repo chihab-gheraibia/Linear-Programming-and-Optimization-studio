@@ -5,8 +5,9 @@ No stack trace is ever sent to the browser.
 """
 
 from fractions import Fraction
+from io import BytesIO
 
-from flask import Flask, jsonify, render_template, request
+from flask import Flask, jsonify, render_template, request, send_file
 from werkzeug.exceptions import HTTPException
 
 from solver.complementary import check_optimality
@@ -16,6 +17,7 @@ from solver.graphical import graphical_to_dict, solve_graphical
 from solver.model import LP, fmt
 from solver.parser import operator_hints, parse_lp
 from solver.postoptimal import all_derivations, z_curve
+from solver.report import build_report, report_mimetype
 from solver.sensitivity import sensitivity_report, what_if
 from solver.simplex import solve
 from solver.verify_docplex import solve_with_docplex
@@ -184,6 +186,28 @@ def create_app():
             raise ValueError("Send kind ('c' or 'b'), index and new_value.")
         answer = what_if(lp, data["kind"], int(data["index"]), data["new_value"])
         return jsonify(jsonable(answer))
+
+    @app.route("/api/report/<fmt>", methods=["POST"])
+    def api_report(fmt):
+        """Download the full report as PDF, DOCX or LaTeX source."""
+        if fmt not in ("pdf", "docx", "tex", "latex"):
+            raise ValueError("Report format must be pdf, docx or tex.")
+        data = request_data()
+        lp = load_model(data)
+        result = solve(lp)
+        graphical = solve_graphical(lp) if lp.n == 2 else None
+        report = build_report(
+            lp, fmt, result=result, notes=data.get("notes", ""),
+            lang=data.get("lang", "fr"), title=data.get("title"),
+            graphical=graphical,
+        )
+        if isinstance(report, str):
+            report = report.encode("utf-8")
+        mimetype, extension = report_mimetype(fmt)
+        return send_file(
+            BytesIO(report), mimetype=mimetype, as_attachment=True,
+            download_name=f"lp-studio-report.{extension}",
+        )
 
     @app.route("/api/verify", methods=["POST"])
     def api_verify():
