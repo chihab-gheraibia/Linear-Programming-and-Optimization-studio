@@ -17,6 +17,16 @@
     <div class="topbar-actions">
       <button id="examples-menu" class="button button-ghost" type="button">Examples</button>
       <button id="help-button" class="button button-ghost" type="button">Help</button>
+      <div class="palette-wrap">
+        <button id="palette-button" class="button button-ghost" type="button" aria-haspopup="true" aria-expanded="false">Palette</button>
+        <div id="palette-menu" class="palette-menu" role="menu" aria-label="Colour palette">
+          <button class="palette-option" data-palette="teal" role="menuitemradio" aria-checked="true" type="button"><span class="palette-swatch swatch-teal" aria-hidden="true"></span>Teal (default)</button>
+          <button class="palette-option" data-palette="indigo" role="menuitemradio" aria-checked="false" type="button"><span class="palette-swatch swatch-indigo" aria-hidden="true"></span>Indigo</button>
+          <button class="palette-option" data-palette="amber" role="menuitemradio" aria-checked="false" type="button"><span class="palette-swatch swatch-amber" aria-hidden="true"></span>Amber</button>
+          <button class="palette-option" data-palette="rose" role="menuitemradio" aria-checked="false" type="button"><span class="palette-swatch swatch-rose" aria-hidden="true"></span>Rose</button>
+          <button class="palette-option" data-palette="graphite" role="menuitemradio" aria-checked="false" type="button"><span class="palette-swatch swatch-graphite" aria-hidden="true"></span>Graphite</button>
+        </div>
+      </div>
       <button id="theme-toggle" class="icon-button" type="button" aria-label="Toggle dark theme" aria-pressed="false">◐</button>
     </div>
   </header>
