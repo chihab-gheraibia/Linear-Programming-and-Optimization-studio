@@ -26,5 +26,6 @@ jobs:
           python tests/test_modeling.py
           python tests/test_report_pdf.py
           python tests/test_postoptimal.py
+          python tests/test_report.py
       - name: Run pytest
-        run: python -m pytest tests/test_engine.py tests/test_modeling.py tests/test_report_pdf.py tests/test_postoptimal.py -q
+        run: python -m pytest tests/test_engine.py tests/test_modeling.py tests/test_report_pdf.py tests/test_postoptimal.py tests/test_report.py -q

@@ -155,6 +155,25 @@
       </div>
       <div class="card">
         <div class="card-head row">
+          <div><p class="eyebrow">Reports</p><h3>Download the full report</h3></div>
+          <button id="report-options-button" class="button button-ghost" type="button" aria-haspopup="dialog">Options…</button>
+        </div>
+        <p class="muted">PDF keeps the vector graph, DOCX is editable and LaTeX is ready for Overleaf. Markdown, CSV and JSON are for reuse.</p>
+        <div class="export-menu">
+          <button id="export-pdf" class="button button-primary" type="button">PDF</button>
+          <button id="export-docx" class="button button-ghost" type="button">DOCX</button>
+          <button id="export-tex" class="button button-ghost" type="button">LaTeX</button>
+          <button id="export-md" class="button button-ghost" type="button">Markdown</button>
+          <button id="export-csv" class="button button-ghost" type="button">CSV</button>
+          <button id="export-json" class="button button-ghost" type="button">JSON</button>
+          <button id="export-svg" class="button button-ghost" type="button">SVG graph</button>
+          <button id="export-png" class="button button-ghost" type="button">PNG graph</button>
+          <button id="copy-latex" class="button button-ghost" type="button">Copy LaTeX</button>
+        </div>
+        <p id="report-summary" class="muted"></p>
+      </div>
+      <div class="card">
+        <div class="card-head row">
           <div><p class="eyebrow">Optional</p><h3>Our engine vs docplex</h3></div>
           <button id="verify-button" class="button button-ghost" type="button">Compare</button>
         </div>
@@ -163,13 +182,89 @@
       <div class="actions wrap">
         <button id="copy-button" class="button button-ghost" type="button">Copy solution</button>
         <button id="download-button" class="button button-ghost" type="button">Download JSON</button>
-        <button id="export-button" class="button button-primary" type="button">Export report</button>
+        <button id="export-button" class="button button-ghost" type="button">Print report</button>
       </div>
     </section>
   </main>
 
   <div id="toasts" class="toasts" aria-live="polite"></div>
   <div id="print-report" class="print-report"></div>
+
+  <dialog id="report-dialog" class="report-dialog" aria-labelledby="report-dialog-title">
+    <form id="report-form" method="dialog">
+      <h2 id="report-dialog-title">Report options</h2>
+      <div class="report-grid">
+        <label class="field-label full" for="opt-title">Title
+          <input id="opt-title" class="mini-input" type="text" maxlength="120" placeholder="LP Studio report">
+        </label>
+        <label class="field-label" for="opt-author">Author
+          <input id="opt-author" class="mini-input" type="text" maxlength="80">
+        </label>
+        <label class="field-label" for="opt-institution">Institution
+          <input id="opt-institution" class="mini-input" type="text" maxlength="80">
+        </label>
+        <label class="field-label" for="opt-language">Language
+          <select id="opt-language" class="mini-input">
+            <option value="fr">Français</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+        <label class="field-label" for="opt-paper">Paper
+          <select id="opt-paper" class="mini-input">
+            <option value="A4">A4</option>
+            <option value="Letter">Letter</option>
+          </select>
+        </label>
+        <label class="field-label" for="opt-font-size">Body font size
+          <select id="opt-font-size" class="mini-input">
+            <option value="10">10 pt</option>
+            <option value="11" selected>11 pt</option>
+            <option value="12">12 pt</option>
+          </select>
+        </label>
+        <label class="field-label" for="opt-colour">Colour
+          <select id="opt-colour" class="mini-input">
+            <option value="colour">Colour</option>
+            <option value="bw">Black &amp; white</option>
+          </select>
+        </label>
+        <label class="field-label" for="opt-palette">Report palette
+          <select id="opt-palette" class="mini-input">
+            <option value="teal">Teal</option>
+            <option value="indigo">Indigo</option>
+            <option value="amber">Amber</option>
+            <option value="rose">Rose</option>
+            <option value="graphite">Graphite</option>
+          </select>
+        </label>
+        <label class="field-label" for="opt-iterations">Simplex iterations
+          <select id="opt-iterations" class="mini-input">
+            <option value="final">Final tableau only</option>
+            <option value="all">Every tableau</option>
+          </select>
+        </label>
+        <div class="field-label full">Sections
+          <div class="check-list" id="opt-sections">
+            <label><input type="checkbox" data-section="model" checked> Model</label>
+            <label><input type="checkbox" data-section="solution" checked> Optimal solution</label>
+            <label><input type="checkbox" data-section="simplex" checked> Simplex tableau</label>
+            <label><input type="checkbox" data-section="graph" checked> Graphical solution</label>
+            <label><input type="checkbox" data-section="dual" checked> Duality</label>
+            <label><input type="checkbox" data-section="sensitivity" checked> Sensitivity</label>
+            <label><input type="checkbox" data-section="postoptimal" checked> Post-optimal</label>
+          </div>
+        </div>
+        <label class="check full"><input id="opt-cover" type="checkbox" checked> Cover page</label>
+        <label class="check full"><input id="opt-toc" type="checkbox" checked> Table of contents</label>
+        <label class="check full"><input id="opt-footer" type="checkbox" checked> Running header and footer</label>
+      </div>
+      <div class="report-actions">
+        <button id="report-cancel" class="button button-ghost" type="button">Cancel</button>
+        <button class="button button-primary" type="submit">Done</button>
+      </div>
+    </form>
+  </dialog>
+
   <script src="{{ url_for('static', filename='js/app.js') }}"></script>
 </body>
 </html>

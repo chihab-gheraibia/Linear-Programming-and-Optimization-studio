@@ -1229,8 +1229,168 @@ function reportHtml() {
   `;
 }
 
+const REPORT_STORAGE_KEY = "lpstudio.report.options";
+const REPORT_SECTIONS = ["model", "solution", "simplex", "graph", "dual", "sensitivity", "postoptimal"];
+
+function defaultReportOptions() {
+  const sections = {};
+  REPORT_SECTIONS.forEach((key) => { sections[key] = true; });
+  return {
+    title: "", author: "", institution: "", language: "fr", paper: "A4",
+    font_size: 11, colour_mode: "colour", palette: state.palette || "teal",
+    cover: true, toc: true, footer: true, iterations: "final", sections,
+  };
+}
+
+function loadReportOptions() {
+  const base = defaultReportOptions();
+  try {
+    const saved = JSON.parse(localStorage.getItem(REPORT_STORAGE_KEY) || "{}");
+    return { ...base, ...saved, sections: { ...base.sections, ...(saved.sections || {}) } };
+  } catch (error) {
+    return base;
+  }
+}
+
+function readReportForm() {
+  const sections = {};
+  $$("#opt-sections input[data-section]").forEach((input) => { sections[input.dataset.section] = input.checked; });
+  return {
+    title: $("#opt-title").value.trim() || null,
+    author: $("#opt-author").value.trim(),
+    institution: $("#opt-institution").value.trim(),
+    language: $("#opt-language").value,
+    paper: $("#opt-paper").value,
+    font_size: Number($("#opt-font-size").value),
+    colour_mode: $("#opt-colour").value,
+    palette: $("#opt-palette").value,
+    cover: $("#opt-cover").checked,
+    toc: $("#opt-toc").checked,
+    footer: $("#opt-footer").checked,
+    iterations: $("#opt-iterations").value,
+    sections,
+  };
+}
+
+function writeReportForm(options) {
+  $("#opt-title").value = options.title || "";
+  $("#opt-author").value = options.author || "";
+  $("#opt-institution").value = options.institution || "";
+  $("#opt-language").value = options.language;
+  $("#opt-paper").value = options.paper;
+  $("#opt-font-size").value = String(options.font_size);
+  $("#opt-colour").value = options.colour_mode;
+  $("#opt-palette").value = options.palette;
+  $("#opt-iterations").value = options.iterations;
+  $("#opt-cover").checked = Boolean(options.cover);
+  $("#opt-toc").checked = Boolean(options.toc);
+  $("#opt-footer").checked = Boolean(options.footer);
+  $$("#opt-sections input[data-section]").forEach((input) => {
+    input.checked = Boolean(options.sections[input.dataset.section]);
+  });
+}
+
+function updateReportSummary(options) {
+  const language = options.language === "en" ? "English" : "Français";
+  const colour = options.colour_mode === "bw" ? "black & white" : "colour";
+  const chosen = Object.values(options.sections).filter(Boolean).length;
+  const summary = $("#report-summary");
+  if (summary) {
+    summary.textContent = `${language} · ${options.paper} · ${options.font_size} pt · ${colour} · ${chosen}/${REPORT_SECTIONS.length} sections`;
+  }
+}
+
+function saveReportOptions() {
+  const options = readReportForm();
+  try { localStorage.setItem(REPORT_STORAGE_KEY, JSON.stringify(options)); } catch (error) { /* private mode */ }
+  updateReportSummary(options);
+  return options;
+}
+
+function initReportDialog() {
+  const dialog = $("#report-dialog");
+  if (!dialog) return;
+  const options = loadReportOptions();
+  writeReportForm(options);
+  updateReportSummary(options);
+  $("#report-options-button").addEventListener("click", () => {
+    writeReportForm(loadReportOptions());
+    dialog.showModal();
+  });
+  $("#report-cancel").addEventListener("click", () => dialog.close());
+  $("#report-form").addEventListener("submit", () => saveReportOptions());
+}
+
+function reportFilename(disposition, fallback) {
+  const match = /filename\*?=(?:UTF-8'')?"?([^";]+)"?/i.exec(disposition || "");
+  return match ? decodeURIComponent(match[1]) : fallback;
+}
+
+async function requestReport(format) {
+  if (!requireResult()) return null;
+  const options = readReportForm();
+  const payload = state.mode === "text" ? { text: $("#lp-text").value } : formToPayload();
+  payload.notes = $("#problem-notes").value;
+  payload.lang = options.language;
+  payload.options = options;
+  const response = await fetch(`/api/report/${format}`, {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!response.ok) {
+    let message = `Report failed (${response.status}).`;
+    try {
+      const data = await response.json();
+      message = data.error || message;
+    } catch (error) { /* the server did not send JSON */ }
+    throw new Error(message);
+  }
+  const blob = await response.blob();
+  const extension = format === "latex" ? "tex" : format;
+  return {
+    blob,
+    filename: reportFilename(response.headers.get("Content-Disposition"), `lpstudio-report.${extension}`),
+  };
+}
+
+async function downloadReport(format) {
+  try {
+    const answer = await requestReport(format);
+    if (!answer) return;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(answer.blob);
+    link.download = answer.filename;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    toast(`${format.toUpperCase()} report downloaded.`, "success");
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
+async function copyLatex() {
+  try {
+    const answer = await requestReport("tex");
+    if (!answer) return;
+    await navigator.clipboard.writeText(await answer.blob.text());
+    toast("LaTeX source copied.", "success");
+  } catch (error) {
+    toast(error.message, "error");
+  }
+}
+
 function bindOutputEvents() {
   $("#verify-button").addEventListener("click", compareSolvers);
+  $("#export-pdf").addEventListener("click", () => downloadReport("pdf"));
+  $("#export-docx").addEventListener("click", () => downloadReport("docx"));
+  $("#export-tex").addEventListener("click", () => downloadReport("tex"));
+  $("#export-md").addEventListener("click", () => downloadReport("md"));
+  $("#export-csv").addEventListener("click", () => downloadReport("csv"));
+  $("#export-json").addEventListener("click", () => downloadReport("json"));
+  $("#export-svg").addEventListener("click", () => downloadReport("svg"));
+  $("#export-png").addEventListener("click", () => downloadReport("png"));
+  $("#copy-latex").addEventListener("click", copyLatex);
+  initReportDialog();
   $("#copy-button").addEventListener("click", async () => {
     if (!requireResult()) return;
     try {
@@ -1259,5 +1419,6 @@ function bindOutputEvents() {
     window.print();
   });
 }
+
 
 document.addEventListener("DOMContentLoaded", bindOutputEvents);

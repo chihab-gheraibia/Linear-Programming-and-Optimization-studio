@@ -39,6 +39,19 @@ def fmt_pair(value) -> str:
     return f"{text} ({rounded})"
 
 
+def linear_text(coefficients, names) -> str:
+    """Write a linear expression, hiding coefficients equal to one."""
+    parts = []
+    for coefficient, name in zip(coefficients, names):
+        if coefficient == 0:
+            continue
+        sign = "-" if coefficient < 0 else ("+" if parts else "")
+        absolute = abs(coefficient)
+        number = "" if absolute == 1 else fmt(absolute)
+        parts.append(f"{sign} {number}{name}".strip())
+    return " ".join(parts) if parts else "0"
+
+
 @dataclass
 class Constraint:
     """One linear constraint: coeffs * x (op) rhs, with x >= 0 implicit."""
@@ -56,15 +69,7 @@ class Constraint:
 
     def lhs_text(self, var_names: Iterable[str]) -> str:
         """Write the left hand side in the usual course notation."""
-        parts = []
-        for coefficient, name in zip(self.coeffs, var_names):
-            if coefficient == 0:
-                continue
-            sign = "-" if coefficient < 0 else ("+" if parts else "")
-            absolute = abs(coefficient)
-            number = "" if absolute == 1 and sign else fmt(absolute)
-            parts.append(f"{sign} {number}{name}".strip())
-        return " ".join(parts) if parts else "0"
+        return linear_text(self.coeffs, var_names)
 
     def to_text(self, var_names: Iterable[str]) -> str:
         """Write the whole constraint, for example '2x1 + x2 <= 20'."""
@@ -143,9 +148,7 @@ class LP:
     def to_text(self) -> str:
         """Print the problem exactly like on a course sheet."""
         kind = "Max" if self.sense == "max" else "Min"
-        objective = " + ".join(
-            f"{fmt(value)}{name}" for value, name in zip(self.c, self.var_names)
-        )
+        objective = linear_text(self.c, self.var_names)
         lines = [f"{kind} z = {objective}", "s.c."]
         lines.extend(f"  {constraint.to_text(self.var_names)}" for constraint in self.constraints)
         lines.append("  " + ", ".join(self.var_names) + " ≥ 0")

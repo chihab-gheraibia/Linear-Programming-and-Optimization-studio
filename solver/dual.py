@@ -211,6 +211,8 @@ def y_is_dual_feasible(dual, y):
     """Check one displayed dual vector against signs and all dual constraints."""
     if y is None or len(y) != len(dual.var_names):
         return False
+    if any(value is None for value in y):
+        return False
     for sign, value in zip(dual.var_signs, y):
         if sign == ">=0" and value < 0:
             return False

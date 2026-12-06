@@ -2,7 +2,21 @@
 
 from io import BytesIO
 import os
+from pathlib import Path
 import re
+
+FONT_DIR = Path(__file__).resolve().parents[1] / "assets" / "fonts"
+
+# Bundled DejaVu families (SIL / Bitstream Vera licence stored next to them).
+BUNDLED_FONTS = {
+    "body": ("DejaVuSerif.ttf", "DejaVuSerif"),
+    "body_bold": ("DejaVuSerif-Bold.ttf", "DejaVuSerif-Bold"),
+    "heading": ("DejaVuSans.ttf", "DejaVuSans"),
+    "heading_bold": ("DejaVuSans-Bold.ttf", "DejaVuSans-Bold"),
+    "mono": ("DejaVuSansMono.ttf", "DejaVuSansMono"),
+    "mono_bold": ("DejaVuSansMono-Bold.ttf", "DejaVuSansMono-Bold"),
+}
+_REPORT_FONTS = None
 
 try:
     from reportlab.lib import colors
@@ -72,7 +86,7 @@ FONT_CANDIDATES = [
     ("/usr/share/fonts/truetype/liberation2/LiberationSans-Regular.ttf", "LiberationSans"),
     ("/Library/Fonts/Arial Unicode.ttf", "ArialUnicode"),
 ]
-REQUIRED_GLYPHS = "éàçÉÀÇ≥≤«»"
+REQUIRED_GLYPHS = "éàçÉÀÇ≥≤«»Δ∈∞⇔αβλ"
 _FONT_NAME = None
 
 
@@ -92,11 +106,58 @@ def _require_reportlab(lang):
 
 
 def _find_font(lang):
-    """Return the first installed Unicode font and its ReportLab name."""
+    """Return a Unicode font and its ReportLab name, bundled DejaVu first."""
+    bundled = FONT_DIR / "DejaVuSerif.ttf"
+    if bundled.exists():
+        return str(bundled), "DejaVuSerif"
     for path, name in FONT_CANDIDATES:
         if os.path.exists(path):
             return path, name
     raise PdfDependencyError(PDF_LABELS[lang]["font"])
+
+
+def _register_one(path, name):
+    """Register one TTF once and return its ReportLab name."""
+    if name not in pdfmetrics.getRegisteredFontNames():
+        pdfmetrics.registerFont(TTFont(name, str(path)))
+    return name
+
+
+def register_report_fonts():
+    """Register the bundled DejaVu families and return their font names.
+
+    The report engine asks for a serif body, a sans heading and a mono face so
+    that ``Δ ≤ ≥ ∈ ∞ ⇔ α β λ`` and the accents render everywhere, even on a
+    machine without any system font.  If the bundle is missing we fall back to
+    the same single font that the Modeling Lab report uses.
+    """
+    global _REPORT_FONTS
+    if _REPORT_FONTS is not None:
+        return _REPORT_FONTS
+    fonts = {}
+    for role, (filename, name) in BUNDLED_FONTS.items():
+        path = FONT_DIR / filename
+        if path.exists():
+            fonts[role] = _register_one(path, name)
+    if "body" not in fonts:
+        path, name = _find_font("en")
+        fonts = {role: _register_one(path, name) for role in BUNDLED_FONTS}
+    fonts.setdefault("body_bold", fonts["body"])
+    fonts.setdefault("heading", fonts["body"])
+    fonts.setdefault("heading_bold", fonts["heading"])
+    fonts.setdefault("mono", fonts["body"])
+    fonts.setdefault("mono_bold", fonts["mono"])
+    pdfmetrics.registerFontFamily(
+        fonts["body"], normal=fonts["body"], bold=fonts["body_bold"],
+        italic=fonts["body"], boldItalic=fonts["body_bold"])
+    pdfmetrics.registerFontFamily(
+        fonts["heading"], normal=fonts["heading"], bold=fonts["heading_bold"],
+        italic=fonts["heading"], boldItalic=fonts["heading_bold"])
+    pdfmetrics.registerFontFamily(
+        fonts["mono"], normal=fonts["mono"], bold=fonts["mono_bold"],
+        italic=fonts["mono"], boldItalic=fonts["mono_bold"])
+    _REPORT_FONTS = fonts
+    return fonts
 
 
 def check_glyphs(path, lang):
@@ -125,18 +186,18 @@ def _styles(font):
     return {
         "title": ParagraphStyle("title", fontName=font, fontSize=17,
                                 leading=21, spaceAfter=4, alignment=TA_CENTER,
-                                textColor=colors.HexColor("#1f3a5f")),
+                                textColor=colors.HexColor("#0f766e")),
         "subtitle": ParagraphStyle("subtitle", fontName=font, fontSize=9,
                                    leading=12, spaceAfter=10, alignment=TA_CENTER,
-                                   textColor=colors.HexColor("#5a6b7d")),
+                                   textColor=colors.HexColor("#4d6a66")),
         "heading": ParagraphStyle("heading", fontName=font, fontSize=11.5,
                                   leading=15, spaceBefore=8, spaceAfter=5,
-                                  textColor=colors.HexColor("#1f3a5f")),
+                                  textColor=colors.HexColor("#0f766e")),
         "body": ParagraphStyle("body", **common),
         "small": ParagraphStyle("small", fontName=font, fontSize=7.5,
                                 leading=10, spaceAfter=3),
         "code": ParagraphStyle("code", fontName=font, fontSize=8, leading=11,
-                               backColor=colors.HexColor("#f2f5f9"),
+                               backColor=colors.HexColor("#e6f1ee"),
                                borderPadding=5, spaceAfter=6),
     }
 
@@ -157,11 +218,11 @@ def _decorate(canvas, doc, title, labels):
     canvas.setPageCompression(0)
     canvas.saveState()
     canvas.setFont(_FONT_NAME, 7)
-    canvas.setFillColor(colors.HexColor("#5a6b7d"))
+    canvas.setFillColor(colors.HexColor("#4d6a66"))
     canvas.drawString(18 * mm, A4[1] - 12 * mm, title)
     canvas.drawRightString(A4[0] - 18 * mm, 12 * mm,
                            f"{labels['page']} {doc.page}")
-    canvas.setStrokeColor(colors.HexColor("#d7dee7"))
+    canvas.setStrokeColor(colors.HexColor("#cfe1dc"))
     canvas.line(18 * mm, A4[1] - 14 * mm, A4[0] - 18 * mm, A4[1] - 14 * mm)
     canvas.restoreState()
 
@@ -212,7 +273,7 @@ class GraphFlowable(Flowable):
         return x, y
 
     def _draw_lines(self, canvas, graph, x_limit, y_limit):
-        canvas.setStrokeColor(colors.HexColor("#8ba3bd"))
+        canvas.setStrokeColor(colors.HexColor("#7fa8a2"))
         for line in graph["lines"]:
             ends = self._endpoints(line, x_limit, y_limit)
             if len(ends) == 2:
@@ -230,13 +291,13 @@ class GraphFlowable(Flowable):
         for point in points[1:]:
             path.lineTo(*point)
         path.close()
-        canvas.setFillColor(colors.HexColor("#dceaf7"))
+        canvas.setFillColor(colors.HexColor("#d7efea"))
         canvas.drawPath(path, fill=1, stroke=0)
 
     def _draw_points(self, canvas, graph, x_limit, y_limit):
         for point in graph["polygon"]:
             position = self._project(point["x"], point["y"], x_limit, y_limit)
-            color = "#c0392b" if point["optimal"] else "#1f3a5f"
+            color = "#b3233d" if point["optimal"] else "#0f766e"
             canvas.setFillColor(colors.HexColor(color))
             canvas.circle(position[0], position[1], 3 if point["optimal"] else 2,
                           stroke=0, fill=1)
@@ -252,7 +313,7 @@ class GraphFlowable(Flowable):
         self._draw_lines(canvas, graph, x_limit, y_limit)
         self._draw_region(canvas, graph, x_limit, y_limit)
         self._draw_points(canvas, graph, x_limit, y_limit)
-        canvas.setFillColor(colors.HexColor("#5a6b7d"))
+        canvas.setFillColor(colors.HexColor("#4d6a66"))
         canvas.drawString(30, self.height - 12, self.labels["graph"])
         canvas.restoreState()
 
@@ -270,11 +331,11 @@ def simplex_table(step, styles, labels):
     table.setStyle(TableStyle([
         ("FONTNAME", (0, 0), (-1, -1), styles["small"].fontName),
         ("FONTSIZE", (0, 0), (-1, -1), 5.5),
-        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#1f3a5f")),
+        ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#0f766e")),
         ("TEXTCOLOR", (0, 0), (-1, 0), colors.white),
-        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#b8c4d1")),
+        ("GRID", (0, 0), (-1, -1), 0.25, colors.HexColor("#cfe1dc")),
         ("VALIGN", (0, 0), (-1, -1), "MIDDLE"),
-        ("BACKGROUND", (0, -2), (-1, -1), colors.HexColor("#eef3f8")),
+        ("BACKGROUND", (0, -2), (-1, -1), colors.HexColor("#e6f1ee")),
     ]))
     return table
 
