@@ -4,8 +4,10 @@ Every endpoint answers with {ok: true, ...} or {ok: false, error: "..."}.
 No stack trace is ever sent to the browser.
 """
 
+from datetime import date
 from fractions import Fraction
 from io import BytesIO
+import re
 
 from flask import Flask, jsonify, render_template, request, send_file
 from werkzeug.exceptions import HTTPException
@@ -17,7 +19,7 @@ from solver.graphical import graphical_to_dict, solve_graphical
 from solver.model import LP, fmt
 from solver.parser import operator_hints, parse_lp
 from solver.postoptimal import all_derivations, z_curve
-from solver.report import build_report, report_mimetype
+from solver.report import build_export, report_mimetype
 from solver.sensitivity import sensitivity_report, what_if
 from solver.simplex import solve
 from solver.verify_docplex import solve_with_docplex
@@ -76,6 +78,31 @@ def load_model(data):
             data.get("names") or data.get("var_names"),
         )
     raise ValueError("Provide either 'text' or sense, c, A, ops, b and names.")
+
+
+REPORT_FORMATS = ("pdf", "docx", "tex", "latex", "md", "markdown", "csv",
+                  "json", "svg", "png")
+REPORT_OPTION_KEYS = ("author", "institution", "date", "paper", "font_size",
+                      "colour_mode", "palette", "cover", "toc", "iterations",
+                      "sections", "footer", "subtitle")
+
+
+def report_options(data):
+    """Merge convenience fields and a nested options object into one dict."""
+    options = dict(data.get("options") or {})
+    for key in REPORT_OPTION_KEYS:
+        if key in data:
+            options.setdefault(key, data[key])
+    options.setdefault("language", data.get("lang", "fr"))
+    return options
+
+
+def report_filename(fmt, title):
+    """Return a stable, filesystem-safe download name."""
+    slug = re.sub(r"[^a-z0-9]+", "-", str(title or "report").lower()).strip("-")
+    slug = slug[:48] or "report"
+    _, extension = report_mimetype(fmt)
+    return f"lpstudio_{slug}_{date.today():%Y%m%d}.{extension}"
 
 
 def create_app():
@@ -189,24 +216,29 @@ def create_app():
 
     @app.route("/api/report/<fmt>", methods=["POST"])
     def api_report(fmt):
-        """Download the full report as PDF, DOCX or LaTeX source."""
-        if fmt not in ("pdf", "docx", "tex", "latex"):
-            raise ValueError("Report format must be pdf, docx or tex.")
+        """Download the full report or export in any supported format."""
+        if fmt not in REPORT_FORMATS:
+            raise ValueError("Report format must be pdf, docx, tex, md, csv, "
+                             "json, svg or png.")
         data = request_data()
         lp = load_model(data)
         result = solve(lp)
         graphical = solve_graphical(lp) if lp.n == 2 else None
-        report = build_report(
+        options = report_options(data)
+        report = build_export(
             lp, fmt, result=result, notes=data.get("notes", ""),
             lang=data.get("lang", "fr"), title=data.get("title"),
-            graphical=graphical,
+            graphical=graphical, options=options,
         )
+        if report is None:
+            raise ValueError("This export needs two decision variables; the PNG "
+                             "export also needs Pillow.")
         if isinstance(report, str):
             report = report.encode("utf-8")
-        mimetype, extension = report_mimetype(fmt)
+        mimetype, _ = report_mimetype(fmt)
         return send_file(
             BytesIO(report), mimetype=mimetype, as_attachment=True,
-            download_name=f"lp-studio-report.{extension}",
+            download_name=report_filename(fmt, data.get("title")),
         )
 
     @app.route("/api/verify", methods=["POST"])

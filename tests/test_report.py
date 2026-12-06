@@ -99,11 +99,56 @@ def test_non_optimal_models_still_generate_reports():
     assert "infeasible" in joined
 
 
+def test_exports_cover_markdown_csv_json_and_vector_graph():
+    """The extra export formats are complete and self-contained."""
+    lp, result, graphical = furniture()
+    markdown = build_report(lp, "md", result=result, graphical=graphical, lang="en")
+    assert "# LP Studio report" in markdown
+    assert "|" in markdown
+    csv_data = build_report(lp, "csv", result=result, graphical=graphical, lang="en")
+    assert "x1" in csv_data and "300" in csv_data
+    import json
+    payload = json.loads(build_report(lp, "json", result=result, graphical=graphical, lang="en"))
+    assert payload["model"]["c"] == ["300", "200"]
+    svg = build_report(lp, "svg", result=result, graphical=graphical, lang="en")
+    assert svg.startswith("<svg") and "<polygon" in svg and "<line" in svg
+
+
+def test_report_options_toggle_cover_toc_and_sections():
+    """Options remove the cover/TOC and skip hidden sections."""
+    lp, result, graphical = furniture()
+    options = {"cover": False, "toc": False, "sections": {"dual": False},
+               "colour_mode": "bw", "palette": "graphite", "font_size": 12}
+    content = report_content(lp, result=result, graphical=graphical, lang="en",
+                             options=options)
+    headings = [section["key"] for section in content["sections"]]
+    assert "dual" not in headings
+    assert content["toc"] is False
+    assert content["options"].colour_mode == "bw"
+    pdf = build_report(lp, "pdf", result=result, graphical=graphical, lang="en",
+                       options=options)
+    assert pdf.startswith(b"%PDF-")
+
+
+def test_model_text_never_prints_a_one_coefficient():
+    """A coefficient of one is written as 'x1', not '1x1'."""
+    lp = parse_lp("Max z = x1 + x2\nx1 + x2 <= 4")
+    rendered = lp.to_text()
+    assert "1x1" not in rendered and "1x2" not in rendered
+    assert "Max z = x1 + x2" in rendered
+    assert "x1 + x2 ≤ 4" in rendered
+
+
 def test_api_report_endpoints():
-    """The three download routes send the right MIME type and file name."""
+    """The download routes send the right MIME type and file name."""
     from app import create_app
     client = create_app().test_client()
-    for fmt, prefix in (("pdf", b"%PDF-"), ("docx", b"PK\x03\x04"), ("tex", b"\\documentclass")):
+    formats = (
+        ("pdf", b"%PDF-"), ("docx", b"PK\x03\x04"), ("tex", b"\\documentclass"),
+        ("md", b"# "), ("csv", b"Decision"), ("json", b"{"), ("svg", b"<svg"),
+        ("png", b"\x89PNG"),
+    )
+    for fmt, prefix in formats:
         response = client.post(f"/api/report/{fmt}", json={
             "text": EXAMPLES["furniture"]["text"], "lang": "en", "notes": "API test",
         })
@@ -111,7 +156,8 @@ def test_api_report_endpoints():
         assert response.data.startswith(prefix), fmt
         mimetype, extension = report_mimetype(fmt)
         assert response.headers["Content-Type"].startswith(mimetype)
-        assert f".{extension}" in response.headers["Content-Disposition"]
+        assert response.headers["Content-Disposition"].endswith(f".{extension}")
+
 
 
 if __name__ == "__main__":
