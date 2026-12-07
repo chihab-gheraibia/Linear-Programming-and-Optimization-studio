@@ -1,4 +1,4 @@
-const assert = require("assert");
+﻿const assert = require("assert");
 const fs = require("fs");
 const path = require("path");
 const vm = require("vm");
@@ -22,10 +22,12 @@ vm.runInContext(`${source}
 globalThis.__helpers = {
   normaliseExamples, applyExample, requireResult, formatDecimal, hintHtml,
   objectiveLabel, verdictPillClass, dualStateText, degenerateDualNote, state,
+  graphExportAvailability,
 };`, sandbox);
 const {
   normaliseExamples, applyExample, requireResult, formatDecimal, hintHtml,
   objectiveLabel, verdictPillClass, dualStateText, degenerateDualNote, state,
+  graphExportAvailability,
 } = sandbox.__helpers;
 
 const cards = normaliseExamples({ examples: [{ id: "a", title: "A", description: "desc", text: "Max z = x" }] });
@@ -68,5 +70,14 @@ assert.strictEqual(
   "Degenerate primal: the dual has several optimal solutions, e.g. (400, 0) and (0, 1000/3); shadow prices are not unique."
 );
 assert.strictEqual(degenerateDualNote({ degenerate: false, alternative_ys: [] }), "");
+let graphState = graphExportAvailability({ var_names: ["x1", "x2", "x3"] }, { graphical: null });
+assert.strictEqual(graphState.enabled, false);
+assert.strictEqual(graphState.reason, "The graph needs exactly 2 variables");
+graphState = graphExportAvailability({ var_names: ["x1", "x2"] }, { graphical: { polygon: [] } });
+assert.strictEqual(graphState.enabled, true);
+assert.strictEqual(graphState.reason, "");
+graphState = graphExportAvailability({ var_names: ["x1", "x2"] }, null);
+assert.strictEqual(graphState.enabled, false);
+assert.strictEqual(graphState.reason, "Solve a model first");
 
 console.log("frontend helper tests passed");

@@ -4,6 +4,7 @@ import io
 import sys
 import zipfile
 from pathlib import Path
+from xml.etree import ElementTree
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -112,6 +113,56 @@ def test_exports_cover_markdown_csv_json_and_vector_graph():
     assert payload["model"]["c"] == ["300", "200"]
     svg = build_report(lp, "svg", result=result, graphical=graphical, lang="en")
     assert svg.startswith("<svg") and "<polygon" in svg and "<line" in svg
+
+
+def test_svg_is_standalone_and_uses_only_literal_colours():
+    """The SVG parses as XML, carries its own metadata and five vertices."""
+    lp, result, graphical = furniture()
+    svg = build_report(lp, "svg", result=result, graphical=graphical, lang="en")
+    root = ElementTree.fromstring(svg)
+    assert root.tag == "{http://www.w3.org/2000/svg}svg"
+    assert root.get("width") == "720" and root.get("height") == "480"
+    assert root.get("viewBox") == "0 0 720 480"
+    assert root.find("{http://www.w3.org/2000/svg}title") is not None
+    assert root.find("{http://www.w3.org/2000/svg}desc") is not None
+    assert "var(" not in svg
+    assert "stylesheet" not in svg.lower()
+    assert 'class="axis"' in svg
+    assert 'class="feasible-region"' in svg
+    assert svg.count('class="graph-vertex') == 5
+    assert 'font-family="DejaVu Sans, Arial, Helvetica, sans-serif"' in svg
+
+
+def test_svg_and_png_need_exactly_two_variables():
+    """A three-variable problem can never write an empty graph file."""
+    lp = parse_lp(EXAMPLES["chapter4"]["text"])
+    result = solve(lp)
+    try:
+        build_report(lp, "svg", result=result)
+    except ValueError as error:
+        assert "exactly 2 variables" in str(error)
+    else:
+        raise AssertionError("SVG export should reject a 3-variable model")
+    from solver.api_core import ApiError, report_payload
+    try:
+        report_payload("png", {"text": EXAMPLES["chapter4"]["text"]})
+    except ApiError as error:
+        assert "exactly 2 variables" in error.message
+    else:
+        raise AssertionError("PNG export should reject a 3-variable model")
+
+
+def test_png_is_2x_and_honours_transparency():
+    """The PNG is a real 1440x960 image in opaque and transparent modes."""
+    from PIL import Image
+    lp, result, graphical = furniture()
+    png = build_report(lp, "png", result=result, graphical=graphical, lang="en")
+    assert png.startswith(b"\x89PNG")
+    image = Image.open(io.BytesIO(png))
+    assert image.size == (1440, 960)
+    svg = build_report(lp, "svg", result=result, graphical=graphical, lang="en",
+                       options={"transparent": True})
+    assert 'class="background"' not in svg
 
 
 def test_report_options_toggle_cover_toc_and_sections():

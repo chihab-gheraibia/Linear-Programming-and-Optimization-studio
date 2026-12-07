@@ -58,12 +58,86 @@ async function api(path, body) {
   return data;
 }
 
-function toast(message, kind = "") {
+function toast(message, kind = "", duration = 4200) {
   const node = document.createElement("div");
   node.className = `toast ${kind}`.trim();
   node.textContent = message;
   $("#toasts").appendChild(node);
-  setTimeout(() => node.remove(), 4200);
+  if (duration > 0) setTimeout(() => node.remove(), duration);
+  return node;
+}
+
+const UI_STRINGS = {
+  en: {
+    export_preparing: "Preparing the {format} export…",
+    export_done: "{format} report downloaded.",
+    export_installing_pdf: "Installing the PDF engine (ReportLab)… first use only.",
+    export_installing_docx: "Installing the DOCX engine (python-docx)… first use only.",
+    export_loading_fonts: "Loading the DejaVu fonts for the report…",
+    export_loading_runtime: "Preparing the in-browser solver…",
+    export_print_fallback: "Choose 'Save as PDF' in the print dialog.",
+    export_graph_needs_two: "The graph needs exactly 2 variables",
+    export_solve_first: "Solve a model first",
+    export_raster_failed: "The browser could not rasterise the SVG graph.",
+  },
+  fr: {
+    export_preparing: "Préparation de l'export {format}…",
+    export_done: "Rapport {format} téléchargé.",
+    export_installing_pdf: "Installation du moteur PDF (ReportLab)… uniquement au premier usage.",
+    export_installing_docx: "Installation du moteur DOCX (python-docx)… uniquement au premier usage.",
+    export_loading_fonts: "Chargement des polices DejaVu du rapport…",
+    export_loading_runtime: "Préparation du solveur dans le navigateur…",
+    export_print_fallback: "Choisissez « Enregistrer au format PDF » dans la boîte d'impression.",
+    export_graph_needs_two: "The graph needs exactly 2 variables",
+    export_solve_first: "Solve a model first",
+    export_raster_failed: "Le navigateur n'a pas pu convertir le graphe SVG.",
+  },
+};
+
+function interfaceLanguage() {
+  const tag = (document.documentElement && document.documentElement.lang)
+    || (typeof navigator !== "undefined" && navigator.language) || "en";
+  return String(tag).toLowerCase().startsWith("fr") ? "fr" : "en";
+}
+
+function t(key, values = {}) {
+  const language = interfaceLanguage();
+  const table = UI_STRINGS[language] || UI_STRINGS.en;
+  let text = table[key] || UI_STRINGS.en[key] || key;
+  Object.keys(values).forEach((name) => {
+    text = text.split(`{${name}}`).join(String(values[name]));
+  });
+  return text;
+}
+
+let exportProgress = null;
+let exportInFlight = false;
+
+function showExportProgress(message) {
+  if (!message) return;
+  if (!exportProgress || !exportProgress.isConnected) {
+    exportProgress = toast(message, "progress", 0);
+  } else {
+    exportProgress.textContent = message;
+  }
+}
+
+function hideExportProgress() {
+  if (exportProgress) {
+    exportProgress.remove();
+    exportProgress = null;
+  }
+}
+
+function runtimeProgressText(detail) {
+  if (!detail) return "";
+  if (detail.stage === "installing") {
+    return String(detail.package || "").toLowerCase().includes("docx")
+      ? t("export_installing_docx") : t("export_installing_pdf");
+  }
+  if (detail.stage === "fonts") return t("export_loading_fonts");
+  if (detail.stage === "loading") return t("export_loading_runtime");
+  return "";
 }
 
 function requireResult() {
@@ -238,11 +312,12 @@ async function parseModel(showErrors = false) {
     if (token !== state.parseToken) return false;
     state.model = data.model;
     state.hints = data.hints || [];
-    $("#understood").className = "understood";
-    renderUnderstood();
-    if (state.mode === "form") renderForm(data.model);
-    saveSession();
-    return true;
+      $("#understood").className = "understood";
+      renderUnderstood();
+      if (state.mode === "form") renderForm(data.model);
+      updateGraphExportState();
+      saveSession();
+      return true;
   } catch (error) {
     if (token !== state.parseToken) return false;
     if (showErrors) showParseError(error.message);
@@ -478,6 +553,7 @@ function renderAllViews() {
   if (typeof renderSensitivity === "function") renderSensitivity(state.sensitivity);
   if (typeof renderPostoptimal === "function") renderPostoptimal(state.postoptimal);
   if (typeof renderInterpret === "function") renderInterpret();
+  updateGraphExportState();
 }
 
 function clearAll() {
@@ -501,6 +577,7 @@ function clearAll() {
   $("#understood").className = "understood empty-state";
   $("#understood").textContent = "Start typing a model. The parsed problem appears here instantly.";
   localStorage.removeItem("lp-session");
+  updateGraphExportState();
   goToStep(1);
 }
 
@@ -1241,7 +1318,8 @@ function defaultReportOptions() {
   return {
     title: "", author: "", institution: "", language: "fr", paper: "A4",
     font_size: 11, colour_mode: "colour", palette: state.palette || "teal",
-    cover: true, toc: true, footer: true, iterations: "final", sections,
+    cover: true, toc: true, footer: true, iterations: "final", transparent: false,
+    sections,
   };
 }
 
@@ -1270,6 +1348,7 @@ function readReportForm() {
     cover: $("#opt-cover").checked,
     toc: $("#opt-toc").checked,
     footer: $("#opt-footer").checked,
+    transparent: $("#opt-transparent").checked,
     iterations: $("#opt-iterations").value,
     sections,
   };
@@ -1288,6 +1367,7 @@ function writeReportForm(options) {
   $("#opt-cover").checked = Boolean(options.cover);
   $("#opt-toc").checked = Boolean(options.toc);
   $("#opt-footer").checked = Boolean(options.footer);
+  $("#opt-transparent").checked = Boolean(options.transparent);
   $$("#opt-sections input[data-section]").forEach((input) => {
     input.checked = Boolean(options.sections[input.dataset.section]);
   });
@@ -1329,6 +1409,117 @@ function reportFilename(disposition, fallback) {
   return match ? decodeURIComponent(match[1]) : fallback;
 }
 
+function graphExportAvailability(model = state.model, result = state.result) {
+  const names = model && Array.isArray(model.var_names) ? model.var_names : null;
+  const count = names ? names.length : null;
+  const enabled = Boolean(count === 2 && result && result.graphical);
+  let reason = "";
+  if (count !== null && count !== 2) {
+    reason = t("export_graph_needs_two");
+  } else if (!enabled) {
+    reason = t("export_solve_first");
+  }
+  return { enabled, reason };
+}
+
+function updateGraphExportState() {
+  const { enabled, reason } = graphExportAvailability();
+  ["#export-svg", "#export-png"].forEach((selector) => {
+    const button = $(selector);
+    if (!button) return;
+    button.disabled = !enabled;
+    button.title = reason;
+    button.setAttribute("aria-disabled", String(!enabled));
+  });
+}
+
+function svgDimensions(text) {
+  const width = /<svg[^>]*\bwidth="([\d.]+)"/i.exec(text);
+  const height = /<svg[^>]*\bheight="([\d.]+)"/i.exec(text);
+  if (width && height) {
+    return { width: Number(width[1]), height: Number(height[1]) };
+  }
+  const box = /<svg[^>]*\bviewBox="[\d.\-]+\s+[\d.\-]+\s+([\d.]+)\s+([\d.]+)"/i.exec(text);
+  return box ? { width: Number(box[1]), height: Number(box[2]) } : { width: 720, height: 480 };
+}
+
+async function rasteriseSvg(svgText, scale = 2, opaque = true) {
+  const size = svgDimensions(svgText);
+  const source = new Blob([svgText], { type: "image/svg+xml;charset=utf-8" });
+  const url = URL.createObjectURL(source);
+  try {
+    const image = await new Promise((resolve, reject) => {
+      const node = new Image();
+      node.onload = () => resolve(node);
+      node.onerror = () => reject(new Error(t("export_raster_failed")));
+      node.src = url;
+    });
+    const width = Math.max(1, Math.round((image.naturalWidth || size.width) * scale));
+    const height = Math.max(1, Math.round((image.naturalHeight || size.height) * scale));
+    const canvas = document.createElement("canvas");
+    canvas.width = width;
+    canvas.height = height;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error(t("export_raster_failed"));
+    if (opaque) {
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, width, height);
+    }
+    context.drawImage(image, 0, 0, width, height);
+    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    if (!blob) throw new Error(t("export_raster_failed"));
+    return blob;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+async function requestPngReport() {
+  const options = readReportForm();
+  const answer = await requestReport("svg");
+  if (!answer) return null;
+  const svgText = await answer.blob.text();
+  const blob = await rasteriseSvg(svgText, 2, !options.transparent);
+  return {
+    blob,
+    filename: answer.filename.replace(/\.svg$/i, ".png"),
+  };
+}
+
+function printHtmlInFrame(html) {
+  const frame = document.createElement("iframe");
+  frame.setAttribute("aria-hidden", "true");
+  frame.style.position = "fixed";
+  frame.style.right = "0";
+  frame.style.bottom = "0";
+  frame.style.width = "0";
+  frame.style.height = "0";
+  frame.style.border = "0";
+  frame.srcdoc = html;
+  frame.onload = () => {
+    try {
+      frame.contentWindow.focus();
+      frame.contentWindow.print();
+    } finally {
+      setTimeout(() => frame.remove(), 60000);
+    }
+  };
+  document.body.appendChild(frame);
+}
+
+async function openPrintReport() {
+  const answer = await requestReport("html");
+  if (!answer) return false;
+  const html = await answer.blob.text();
+  const url = URL.createObjectURL(new Blob([html], { type: "text/html;charset=utf-8" }));
+  const tab = window.open(url, "_blank");
+  if (!tab) {
+    printHtmlInFrame(html);
+  }
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  return true;
+}
+
 async function requestReport(format) {
   if (!requireResult()) return null;
   const options = readReportForm();
@@ -1360,17 +1551,37 @@ async function requestReport(format) {
 }
 
 async function downloadReport(format) {
+  if ((format === "svg" || format === "png") && !graphExportAvailability().enabled) {
+    toast(t("export_graph_needs_two"), "error");
+    return;
+  }
+  const label = format.toUpperCase();
+  exportInFlight = true;
+  showExportProgress(t("export_preparing", { format: label }));
   try {
-    const answer = await requestReport(format);
+    const answer = format === "png" ? await requestPngReport() : await requestReport(format);
     if (!answer) return;
     const link = document.createElement("a");
     link.href = URL.createObjectURL(answer.blob);
     link.download = answer.filename;
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-    toast(`${format.toUpperCase()} report downloaded.`, "success");
+    toast(t("export_done", { format: label }), "success");
   } catch (error) {
-    toast(error.message, "error");
+    if (format === "pdf" || format === "docx") {
+      hideExportProgress();
+      try {
+        await openPrintReport();
+        toast(t("export_print_fallback"), "warn");
+      } catch (fallbackError) {
+        toast(fallbackError.message || error.message, "error");
+      }
+    } else {
+      toast(error.message, "error");
+    }
+  } finally {
+    exportInFlight = false;
+    hideExportProgress();
   }
 }
 
@@ -1386,6 +1597,13 @@ async function copyLatex() {
 }
 
 function bindOutputEvents() {
+  if (typeof window !== "undefined" && window.addEventListener) {
+    window.addEventListener("lp-runtime-status", (event) => {
+      if (!exportInFlight) return;
+      const text = runtimeProgressText(event.detail);
+      if (text) showExportProgress(text);
+    });
+  }
   $("#verify-button").addEventListener("click", compareSolvers);
   $("#export-pdf").addEventListener("click", () => downloadReport("pdf"));
   $("#export-docx").addEventListener("click", () => downloadReport("docx"));
@@ -1424,6 +1642,7 @@ function bindOutputEvents() {
     $("#print-report").innerHTML = reportHtml();
     window.print();
   });
+  updateGraphExportState();
 }
 
 

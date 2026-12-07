@@ -105,6 +105,7 @@ def test_build_site_creates_a_runnable_bundle():
     assert 'src="static/js/app.js"' in index
     assert "{{" not in index
     assert (site / "static" / "js" / "pyodide-worker.js").exists()
+    assert (site / "assets" / "fonts" / "DejaVuSerif.ttf").exists()
     assert (site / ".nojekyll").exists()
     with zipfile.ZipFile(site / "solver.zip") as archive:
         names = archive.namelist()
