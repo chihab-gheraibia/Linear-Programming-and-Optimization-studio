@@ -5,7 +5,8 @@ LP Studio runs in two places from the same code:
 1. **Desktop / server** – Flask serves the single-page app and performs all
    work in Python. This build supports every export, including PDF and DOCX.
 2. **GitHub Pages** – the same interface runs entirely in the browser through
-   [Pyodide](https://pyodide.org/). No solver data leaves the device.
+   [Pyodide](https://pyodide.org/). No solver data leaves the device, and every
+   export works there too; PDF and DOCX install their Python packages on first use.
 
 Both builds call `solver/api_core.py`, so a model gives the same answer in the
 two environments.
@@ -36,14 +37,19 @@ megabytes, cached afterwards) together with `solver.zip` (about 70 KiB).
 | Sensitivity and what-if | Yes |
 | Post-optimal derivations and z-curve | Yes |
 | LaTeX, Markdown, CSV, JSON export | Yes |
-| SVG graph export | Yes |
-| PNG graph export | Yes (Pillow loads on demand) |
-| PDF export | Desktop build only (ReportLab is not in Pyodide) |
-| DOCX export | Desktop build only (python-docx / lxml) |
+| HTML print-ready report | Yes |
+| SVG graph export | Yes (standalone, literal colours) |
+| PNG graph export | Yes (canvas from SVG, transparent option) |
+| PDF export | Yes (ReportLab `4.2.5` installs on first use) |
+| DOCX export | Yes (python-docx `1.2.0` installs on first use) |
+| Copy LaTeX | Yes (clipboard) |
 | docplex comparison | Desktop build only |
 
-When a format is unavailable, the interface shows a short message instead of
-failing silently.
+The first PDF or DOCX export downloads its package and the six bundled DejaVu
+fonts, so it needs network access; later exports reuse them. If that download
+fails, PDF and DOCX fall back to a print-ready HTML report that can be saved as
+PDF from the browser. Graph exports are disabled for models that do not have
+exactly two variables, instead of writing an empty file.
 
 ## Preview the static build locally
 
@@ -77,7 +83,8 @@ and calls `solver.api_core.handle_request`.
   corporate proxy may block `cdn.jsdelivr.net`. You can point the worker at
   another Pyodide mirror by setting `LP_PYODIDE_URL` in
   `static/js/pyodide-worker.js`.
-- **PDF/DOCX buttons** – expected in the static build; use the Flask app when
-  you need those files.
+- **First PDF/DOCX export is slow** – ReportLab or python-docx is downloading
+  from PyPI. Later exports are fast; if the download is blocked, use the
+  print-ready HTML fallback.
 - **Stale files after an update** – hard-refresh the page so the service worker
   cache and `solver.zip` are re-fetched.

@@ -20,7 +20,7 @@ operations research courses.
   side, with an exact `z(Δ)` curve.
 - Professional reports with cover page, table of contents, numbered sections,
   aligned model and vector graph; export to PDF, DOCX, LaTeX, Markdown, CSV, JSON,
-  SVG and PNG.
+  SVG and PNG, with a print-ready HTML fallback.
 - One solver, two runtimes: the Flask API and the in-browser Pyodide build call the
   same `solver/api_core.py`.
 - Offline single-page interface: no framework, no CDN, no external fonts.
@@ -55,9 +55,9 @@ python tools/build_site.py
 python -m http.server 8000 --directory _site
 ```
 
-The first visit downloads the Pyodide runtime from a CDN. All analysis, LaTeX,
-Markdown, CSV, JSON, SVG and PNG exports work in the browser; PDF and DOCX need
-the desktop build because ReportLab and python-docx are not part of Pyodide. See
+The first visit downloads the Pyodide runtime from a CDN. Every analysis and
+export works in the browser; the first PDF or DOCX export also installs
+ReportLab or python-docx and downloads the bundled fonts, then reuses them. See
 [HOSTING.md](HOSTING.md) for deployment and limitations.
 
 ## Using the interface
@@ -140,15 +140,16 @@ Each POST accepts either `{ "text": "..." }` or a structured model with `sense`,
 ## Reports and exports
 
 `/api/report/<fmt>` accepts `pdf`, `docx`, `tex` (alias `latex`), `md` (alias
-`markdown`), `csv`, `json`, `svg` and `png`. The report dialog controls the title,
-author, institution, language, paper size, font size, colour mode, palette,
-sections, cover, table of contents, iterations and footer. Downloads are named
-`lpstudio_<title>_<yyyymmdd>.<ext>`.
+`markdown`), `csv`, `json`, `html`, `svg` and `png`. The report dialog controls the
+title, author, institution, language, paper size, font size, colour mode, palette,
+sections, cover, table of contents, iterations, footer and transparent PNG
+background. Downloads are named `lpstudio_<title>_<yyyymmdd>.<ext>`. SVG and PNG
+are available only for two-variable models and never write an empty graph.
 
 ## Tests
 
 ```bash
-python -m pytest -q                    # 83 Python tests
+python -m pytest -q                    # 87 Python tests
 node tests/test_frontend.js            # front-end helpers
 python tools/check_contrast.py         # WCAG contrast audit
 python tests/fuzz_vs_scipy.py          # optional, needs scipy
