@@ -158,6 +158,7 @@ class ReportOptions:
     iterations: str = "final"
     sections: dict = field(default_factory=lambda: {key: True for key in SECTION_KEYS})
     footer: bool = True
+    transparent: bool = False
 
     def normalised(self):
         """Clamp every field to a value a renderer can trust."""
@@ -167,6 +168,7 @@ class ReportOptions:
         self.colour_mode = "bw" if str(self.colour_mode).lower() in ("bw", "mono", "grayscale") else "colour"
         self.palette = self.palette if self.palette in ACCENTS else "teal"
         self.iterations = "all" if self.iterations == "all" else "final"
+        self.transparent = bool(self.transparent)
         self.date = str(self.date or date.today().isoformat())[:40]
         merged = {key: True for key in SECTION_KEYS}
         if isinstance(self.sections, dict):
@@ -1589,7 +1591,7 @@ def render_html(content):
             body.append(_html_table(spec, table_number, labels))
         if item.get("graph"):
             figure_number += 1
-            svg = graph_svg(item["graph"], width=720, height=480)
+            svg = graph_svg(item["graph"], width=720, height=480, options=options)
             body.extend([
                 "<figure>",
                 f'<div class="figure-caption">{_html(labels["figure"])} '
@@ -1650,11 +1652,49 @@ def build_json(lp, result=None, extras=None):
     return json.dumps(payload, indent=2, ensure_ascii=False, default=_json_default)
 
 
-def graph_svg(graphical, width=720, height=480):
-    """Return a standalone SVG drawing of the feasible region."""
-    if not graphical:
-        return ""
-    margin = 56
+GRAPH_DASHES = [None, (8, 4), (2, 3), (10, 3, 2, 3), (5, 5), (12, 4)]
+GRAPH_FONT = "DejaVu Sans, Arial, Helvetica, sans-serif"
+
+
+def _graph_option(options, name, default=None):
+    """Read one option from a ReportOptions object or a plain dictionary."""
+    if options is None:
+        return default
+    if isinstance(options, dict):
+        return options.get(name, default)
+    return getattr(options, name, default)
+
+
+def _graph_palette(options):
+    """Return literal colours for the SVG and PNG, in colour or B&W mode."""
+    if str(_graph_option(options, "colour_mode", "colour")).lower() == "bw":
+        return {
+            "background": "#ffffff", "grid": "#dddddd", "axis": "#000000",
+            "text": "#000000", "muted": "#333333", "region": "#ededed",
+            "region_stroke": "#000000", "lines": ["#000000"] * 6,
+            "optimum": "#000000", "vertex": "#000000",
+        }
+    accent = ACCENTS.get(_graph_option(options, "palette", "teal"), ACCENTS["teal"])
+    return {
+        "background": "#ffffff", "grid": "#dddddd", "axis": "#555555",
+        "text": "#1f2328", "muted": "#5b6068", "region": accent[2],
+        "region_stroke": accent[1], "lines": OKABE_ITO,
+        "optimum": "#15803d", "vertex": "#1f2328",
+    }
+
+
+def _nice_step(span, target=6):
+    """Choose a readable axis step close to ``span / target``."""
+    rough = span / max(target, 1) or 1
+    power = 10 ** __import__("math").floor(__import__("math").log10(max(rough, 1e-9)))
+    for factor in (1, 2, 5, 10):
+        if rough <= factor * power:
+            return factor * power
+    return 10 * power
+
+
+def _graph_limits(graphical):
+    """Return plot limits that leave a margin around every drawn element."""
     xs = [0.0] + [point["x"] for point in graphical["polygon"]]
     ys = [0.0] + [point["y"] for point in graphical["polygon"]]
     for line in graphical["lines"]:
@@ -1662,38 +1702,115 @@ def graph_svg(graphical, width=720, height=480):
             xs.append(abs(line["x_intercept"]))
         if line.get("y_intercept") is not None:
             ys.append(abs(line["y_intercept"]))
-    x_limit, y_limit = max(1.0, max(xs) * 1.15), max(1.0, max(ys) * 1.15)
+    return max(1.0, max(xs) * 1.15), max(1.0, max(ys) * 1.15)
+
+
+def graph_svg(graphical, width=720, height=480, options=None):
+    """Return a fully standalone SVG drawing of the feasible region.
+
+    Every colour is a literal hex value resolved here, nothing depends on a
+    CSS variable or an external stylesheet, and the root carries the namespace,
+    explicit width/height and a viewBox.
+    """
+    if not graphical:
+        raise ValueError("The graph needs exactly 2 variables.")
+    language = _graph_option(options, "language", "en") or "en"
+    labels = LABELS.get(language, LABELS["en"])
+    colours = _graph_palette(options)
+    transparent = bool(_graph_option(options, "transparent", False))
+    margin = 56
+    x_limit, y_limit = _graph_limits(graphical)
 
     def project(x, y):
         return (margin + x / x_limit * (width - 2 * margin),
                 height - margin - y / y_limit * (height - 2 * margin))
 
-    polygon = " ".join(f"{project(point['x'], point['y'])[0]:.1f},{project(point['x'], point['y'])[1]:.1f}"
-                       for point in graphical["polygon"])
-    parts = [f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {width} {height}" '
-             f'role="img" aria-label="Graphical solution">',
-             f'<rect width="{width}" height="{height}" fill="white"/>']
+    title = labels["graph"]
+    description = ("Feasible region, constraint lines, axes and vertices"
+                   if language == "en" else
+                   "Région réalisable, droites de contraintes, axes et sommets")
+    parts = [
+        f'<svg xmlns="http://www.w3.org/2000/svg" width="{width}" height="{height}" '
+        f'viewBox="0 0 {width} {height}" role="img" '
+        f'aria-labelledby="lp-graph-title lp-graph-desc" '
+        f'font-family="{GRAPH_FONT}">',
+        f'<title id="lp-graph-title">{escape(title)}</title>',
+        f'<desc id="lp-graph-desc">{escape(description)}</desc>',
+    ]
+    if not transparent:
+        parts.append(f'<rect class="background" width="{width}" height="{height}" '
+                     f'fill="{colours["background"]}"/>')
+    parts.append('<g class="grid">')
+    step = _nice_step(x_limit)
+    value = step
+    while value < x_limit:
+        px = project(value, 0)[0]
+        parts.append(f'<line class="grid-line" x1="{px:.1f}" y1="{margin}" '
+                     f'x2="{px:.1f}" y2="{height - margin}" stroke="{colours["grid"]}" '
+                     'stroke-width="0.7"/>')
+        parts.append(f'<text x="{px:.1f}" y="{height - margin + 18}" text-anchor="middle" '
+                     f'font-size="11" fill="{colours["muted"]}">{escape(fmt(F(round(value, 6))))}</text>')
+        value += step
+    step = _nice_step(y_limit)
+    value = step
+    while value < y_limit:
+        py = project(0, value)[1]
+        parts.append(f'<line class="grid-line" x1="{margin}" y1="{py:.1f}" '
+                     f'x2="{width - margin}" y2="{py:.1f}" stroke="{colours["grid"]}" '
+                     'stroke-width="0.7"/>')
+        parts.append(f'<text x="{margin - 10}" y="{py + 4:.1f}" text-anchor="end" '
+                     f'font-size="11" fill="{colours["muted"]}">{escape(fmt(F(round(value, 6))))}</text>')
+        value += step
+    parts.append("</g>")
+    origin = project(0, 0)
+    parts.append('<g class="axes">')
+    parts.append(f'<line class="axis" x1="{origin[0]:.1f}" y1="{height - margin}" '
+                 f'x2="{origin[0]:.1f}" y2="{margin - 8}" stroke="{colours["axis"]}" '
+                 'stroke-width="1.3"/>')
+    parts.append(f'<line class="axis" x1="{margin}" y1="{origin[1]:.1f}" '
+                 f'x2="{width - margin + 8}" y2="{origin[1]:.1f}" '
+                 f'stroke="{colours["axis"]}" stroke-width="1.3"/>')
+    parts.append(f'<text x="{width - margin + 12}" y="{origin[1] + 4:.1f}" font-size="12" '
+                 f'fill="{colours["text"]}">x₁</text>')
+    parts.append(f'<text x="{origin[0] + 8:.1f}" y="{margin - 12}" font-size="12" '
+                 f'fill="{colours["text"]}">x₂</text>')
+    parts.append("</g>")
+    polygon = " ".join(
+        f"{project(point['x'], point['y'])[0]:.1f},{project(point['x'], point['y'])[1]:.1f}"
+        for point in graphical["polygon"])
     if polygon:
-        parts.append(f'<polygon points="{polygon}" fill="#e3f3f0" stroke="#0d9488"/>')
-    dash_styles = ["", "8,4", "2,3", "10,3,2,3", "5,5", "12,4"]
-    colours = ["#0072b2", "#e69f00", "#009e73", "#cc79a7", "#56b4e9", "#d55e00"]
+        parts.append(f'<polygon class="feasible-region" points="{polygon}" '
+                     f'fill="{colours["region"]}" stroke="{colours["region_stroke"]}" '
+                     'stroke-width="1.5"/>')
+    parts.append('<g class="constraint-lines">')
     for index, line in enumerate(graphical["lines"]):
         ends = _line_ends(line, x_limit, y_limit)
         if not ends:
             continue
         first, second = project(*ends[0]), project(*ends[1])
-        dash = f' stroke-dasharray="{dash_styles[index % 6]}"' if dash_styles[index % 6] else ""
-        parts.append(f'<line x1="{first[0]:.1f}" y1="{first[1]:.1f}" x2="{second[0]:.1f}" '
-                     f'y2="{second[1]:.1f}" stroke="{colours[index % 6]}" stroke-width="2"{dash}/>')
-        parts.append(f'<text x="{(first[0] + second[0]) / 2:.1f}" y="{(first[1] + second[1]) / 2 - 4:.1f}" '
-                     f'font-size="11" fill="{colours[index % 6]}">{escape(line["label"])}</text>')
+        colour = colours["lines"][index % len(colours["lines"])]
+        dash_style = GRAPH_DASHES[index % len(GRAPH_DASHES)]
+        dash = (f' stroke-dasharray="{",".join(str(item) for item in dash_style)}"'
+                if dash_style else "")
+        parts.append(f'<line class="constraint-line line-{(index % 6) + 1}" '
+                     f'x1="{first[0]:.1f}" y1="{first[1]:.1f}" '
+                     f'x2="{second[0]:.1f}" y2="{second[1]:.1f}" '
+                     f'stroke="{colour}" stroke-width="2"{dash}/>')
+        parts.append(f'<text x="{(first[0] + second[0]) / 2:.1f}" '
+                     f'y="{(first[1] + second[1]) / 2 - 4:.1f}" font-size="11" '
+                     f'fill="{colour}">{escape(line["label"])}</text>')
+    parts.append("</g>")
+    parts.append('<g class="vertices">')
     for point in graphical["polygon"]:
         px, py = project(point["x"], point["y"])
-        colour = "#15803d" if point["optimal"] else "#1f2328"
-        parts.append(f'<circle cx="{px:.1f}" cy="{py:.1f}" r="{5 if point["optimal"] else 3}" '
-                     f'fill="{colour}"/>')
-        parts.append(f'<text x="{px + 6:.1f}" y="{py - 6:.1f}" font-size="10" fill="#5b6068">'
-                     f'({point["x_text"]}; {point["y_text"]})</text>')
+        colour = colours["optimum"] if point["optimal"] else colours["vertex"]
+        parts.append(f'<circle class="graph-vertex{" is-optimal" if point["optimal"] else ""}" '
+                     f'cx="{px:.1f}" cy="{py:.1f}" r="{5 if point["optimal"] else 3}" '
+                     f'fill="{colour}"><title>{escape(point["tooltip"])}</title></circle>')
+        parts.append(f'<text x="{px + 6:.1f}" y="{py - 6:.1f}" font-size="10" '
+                     f'fill="{colours["muted"]}">'
+                     f'({escape(point["x_text"])}; {escape(point["y_text"])})</text>')
+    parts.append("</g>")
     parts.append("</svg>")
     return "\n".join(parts)
 
@@ -1715,33 +1832,111 @@ def _line_ends(line, x_limit, y_limit):
     return points[:2] if len(points) >= 2 else []
 
 
-def graph_png(graphical, scale=2):
-    """Rasterise the graph with Pillow when it is available, else return None."""
-    if not graphical:
+def _png_font(size):
+    """Load the bundled DejaVu Sans for PNG labels, or Pillow's fallback."""
+    try:
+        from PIL import ImageFont
+    except ImportError:
         return None
+    path = pdf_support.FONT_DIR / "DejaVuSans.ttf"
+    try:
+        return ImageFont.truetype(str(path), max(int(size), 6))
+    except (OSError, ValueError):
+        try:
+            return ImageFont.load_default()
+        except Exception:
+            return None
+
+
+def _dashed_line(draw, start, end, fill, width, dash=None):
+    """Draw a straight segment, optionally with a dash pattern."""
+    if not dash:
+        draw.line([start, end], fill=fill, width=width)
+        return
+    import math
+    dx, dy = end[0] - start[0], end[1] - start[1]
+    length = math.hypot(dx, dy)
+    if length <= 0:
+        return
+    ux, uy = dx / length, dy / length
+    position, index, visible = 0.0, 0, True
+    while position < length:
+        segment = min(dash[index % len(dash)], length - position)
+        if visible:
+            draw.line([
+                (start[0] + ux * position, start[1] + uy * position),
+                (start[0] + ux * (position + segment), start[1] + uy * (position + segment)),
+            ], fill=fill, width=width)
+        position += segment
+        index += 1
+        visible = not visible
+
+
+def graph_png(graphical, scale=2, options=None):
+    """Return a PNG rendered from the standalone SVG at ``scale`` (2x default)."""
+    if not graphical:
+        raise ValueError("The graph needs exactly 2 variables.")
+    transparent = bool(_graph_option(options, "transparent", False))
+    svg = graph_svg(graphical, options=options)
+    try:
+        import cairosvg
+        return cairosvg.svg2png(
+            bytestring=svg.encode("utf-8"), scale=scale,
+            background_color=None if transparent else "white")
+    except Exception:
+        pass
     try:
         from PIL import Image, ImageDraw
     except ImportError:
         return None
+    colours = _graph_palette(options)
     width, height, margin = 720, 480, 56
-    image = Image.new("RGB", (width * scale, height * scale), "white")
-    draw = ImageDraw.Draw(image)
-    xs = [0.0] + [point["x"] for point in graphical["polygon"]]
-    ys = [0.0] + [point["y"] for point in graphical["polygon"]]
-    x_limit, y_limit = max(1.0, max(xs) * 1.15), max(1.0, max(ys) * 1.15)
+    x_limit, y_limit = _graph_limits(graphical)
 
     def project(x, y):
         return ((margin + x / x_limit * (width - 2 * margin)) * scale,
                 (height - margin - y / y_limit * (height - 2 * margin)) * scale)
 
+    mode = "RGBA" if transparent else "RGB"
+    background = (0, 0, 0, 0) if transparent else "white"
+    image = Image.new(mode, (width * scale, height * scale), background)
+    draw = ImageDraw.Draw(image)
+    step = _nice_step(x_limit)
+    value = step
+    while value < x_limit:
+        px = project(value, 0)[0]
+        draw.line([(px, margin * scale), (px, (height - margin) * scale)],
+                  fill=colours["grid"], width=max(1, scale // 2))
+        value += step
+    step = _nice_step(y_limit)
+    value = step
+    while value < y_limit:
+        py = project(0, value)[1]
+        draw.line([(margin * scale, py), ((width - margin) * scale, py)],
+                  fill=colours["grid"], width=max(1, scale // 2))
+        value += step
+    origin = project(0, 0)
+    draw.line([(origin[0], (height - margin) * scale), (origin[0], (margin - 8) * scale)],
+              fill=colours["axis"], width=max(1, scale))
+    draw.line([(margin * scale, origin[1]), ((width - margin + 8) * scale, origin[1])],
+              fill=colours["axis"], width=max(1, scale))
     polygon = [project(point["x"], point["y"]) for point in graphical["polygon"]]
     if len(polygon) >= 3:
-        draw.polygon(polygon, fill="#e3f3f0", outline="#0d9488")
+        draw.polygon(polygon, fill=colours["region"], outline=colours["region_stroke"])
+    for index, line in enumerate(graphical["lines"]):
+        ends = _line_ends(line, x_limit, y_limit)
+        if not ends:
+            continue
+        first, second = project(*ends[0]), project(*ends[1])
+        dash = GRAPH_DASHES[index % len(GRAPH_DASHES)]
+        scaled = tuple(item * scale for item in dash) if dash else None
+        _dashed_line(draw, first, second, colours["lines"][index % len(colours["lines"])],
+                     max(1, scale), scaled)
     for point in graphical["polygon"]:
         px, py = project(point["x"], point["y"])
-        radius = 5 * scale if point["optimal"] else 3 * scale
+        radius = (5 if point["optimal"] else 3) * scale
         draw.ellipse([px - radius, py - radius, px + radius, py + radius],
-                     fill="#15803d" if point["optimal"] else "#1f2328")
+                     fill=colours["optimum"] if point["optimal"] else colours["vertex"])
     buffer = BytesIO()
     image.save(buffer, format="PNG")
     return buffer.getvalue()
@@ -1805,6 +2000,8 @@ def build_report(lp, fmt="pdf", result=None, notes="", lang="fr", title=None,
     """Build one report in ``pdf``, ``docx``, ``tex``, ``md``, ``csv`` or ``json``."""
     if fmt == "json":
         return build_json(lp, result)
+    if fmt in ("svg", "png") and (lp.n != 2 or graphical is None):
+        raise ValueError("The graph needs exactly 2 variables.")
     content = report_content(lp, result=result, dual_info=dual_info,
                              sensitivity=sensitivity, postoptimal=postoptimal,
                              graphical=graphical, notes=notes, lang=lang,
@@ -1822,9 +2019,9 @@ def build_report(lp, fmt="pdf", result=None, notes="", lang="fr", title=None,
     if fmt == "html":
         return render_html(content)
     if fmt == "svg":
-        return graph_svg(graphical)
+        return graph_svg(graphical, options=content["options"])
     if fmt == "png":
-        return graph_png(graphical)
+        return graph_png(graphical, options=content["options"])
     raise ValueError("fmt must be pdf, docx, tex, md, csv, json, html, svg or png.")
 
 
@@ -1840,6 +2037,8 @@ def build_export(lp, fmt, result=None, lang="fr", notes="", title=None,
                       "postoptimal": all_derivations(lp, result, lang)}
         return build_json(lp, result, extras)
     if fmt in ("svg", "png"):
+        if lp.n != 2 or graphical is None:
+            raise ValueError("The graph needs exactly 2 variables.")
         return build_report(lp, fmt, result=result, graphical=graphical,
                             lang=lang, options=options)
     extras = {}

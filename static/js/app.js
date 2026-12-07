@@ -1318,7 +1318,8 @@ function defaultReportOptions() {
   return {
     title: "", author: "", institution: "", language: "fr", paper: "A4",
     font_size: 11, colour_mode: "colour", palette: state.palette || "teal",
-    cover: true, toc: true, footer: true, iterations: "final", sections,
+    cover: true, toc: true, footer: true, iterations: "final", transparent: false,
+    sections,
   };
 }
 
@@ -1347,6 +1348,7 @@ function readReportForm() {
     cover: $("#opt-cover").checked,
     toc: $("#opt-toc").checked,
     footer: $("#opt-footer").checked,
+    transparent: $("#opt-transparent").checked,
     iterations: $("#opt-iterations").value,
     sections,
   };
@@ -1365,6 +1367,7 @@ function writeReportForm(options) {
   $("#opt-cover").checked = Boolean(options.cover);
   $("#opt-toc").checked = Boolean(options.toc);
   $("#opt-footer").checked = Boolean(options.footer);
+  $("#opt-transparent").checked = Boolean(options.transparent);
   $$("#opt-sections input[data-section]").forEach((input) => {
     input.checked = Boolean(options.sections[input.dataset.section]);
   });

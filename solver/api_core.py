@@ -27,7 +27,7 @@ REPORT_FORMATS = ("pdf", "docx", "tex", "latex", "md", "markdown", "csv",
                   "json", "html", "svg", "png")
 REPORT_OPTION_KEYS = ("author", "institution", "date", "paper", "font_size",
                       "colour_mode", "palette", "cover", "toc", "iterations",
-                      "sections", "footer", "subtitle")
+                      "sections", "footer", "subtitle", "transparent")
 
 
 class ApiError(Exception):
@@ -232,6 +232,8 @@ def report_payload(fmt, data):
     lp = load_model(data)
     result = solve(lp)
     graphical = solve_graphical(lp) if lp.n == 2 else None
+    if fmt in ("svg", "png") and (lp.n != 2 or graphical is None):
+        raise ApiError("The graph needs exactly 2 variables.", 400)
     report = build_export(
         lp, fmt, result=result, notes=data.get("notes", ""),
         lang=data.get("lang", "fr"), title=data.get("title"),
