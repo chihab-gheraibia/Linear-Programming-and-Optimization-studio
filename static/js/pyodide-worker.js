@@ -8,13 +8,37 @@
 
 const PYODIDE_URL = self.LP_PYODIDE_URL || "https://cdn.jsdelivr.net/pyodide/v0.26.4/full/";
 
+/* Pure-Python wheels that micropip can install, pinned to versions compatible
+ * with the Pillow and lxml shipped by Pyodide 0.26.4. */
+const PACKAGES = {
+  pdf: { name: "reportlab", spec: "reportlab==4.2.5" },
+  docx: { name: "python-docx", spec: "python-docx==1.2.0" },
+};
+
+const FONT_FILES = [
+  "DejaVuSans.ttf", "DejaVuSans-Bold.ttf",
+  "DejaVuSansMono.ttf", "DejaVuSansMono-Bold.ttf",
+  "DejaVuSerif.ttf", "DejaVuSerif-Bold.ttf",
+];
+
 let readyPromise = null;
 let pyodideInstance = null;
 let handle = null;
 let report = null;
+let fontsPromise = null;
+let fontsReady = false;
+const packagePromises = new Map();
 
 function postStatus(stage, extra) {
   self.postMessage(Object.assign({ type: "status", stage }, extra || {}));
+}
+
+function withTimeout(promise, milliseconds, message) {
+  let timer = null;
+  const timeout = new Promise((resolve, reject) => {
+    timer = setTimeout(() => reject(new Error(message)), milliseconds);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 async function extractSolver(pyodide) {
@@ -43,7 +67,7 @@ function installHandlers(pyodide) {
 import base64
 import json
 
-from solver.api_core import ApiError, handle_request, report_payload
+from solver.api_core import ApiError, handle_request
 
 
 def _error_payload(error):
@@ -64,6 +88,7 @@ def lp_handle(path, data_json):
 def lp_report(fmt, data_json):
     data = json.loads(data_json) if data_json else None
     try:
+        from solver.api_core import report_payload
         payload, mimetype, filename = report_payload(fmt, data)
         return json.dumps({
             "ok": True,
@@ -96,8 +121,75 @@ readyPromise = boot().catch((error) => {
   throw error;
 });
 
-async function ensureExtraPackage(fmt) {
-  if (fmt === "png" && pyodideInstance) {
+function reloadReportModules() {
+  /* report and report_pdf were imported at boot, before ReportLab existed.
+   * Re-execute them in place so their ReportLab base classes are real. */
+  pyodideInstance.runPython(`
+import importlib
+import sys
+
+for _name in ("solver.report_pdf", "solver.report"):
+    _module = sys.modules.get(_name)
+    if _module is not None:
+        importlib.reload(_module)
+`);
+}
+
+async function ensurePackage(format) {
+  const spec = PACKAGES[format];
+  if (!spec) return;
+  if (packagePromises.has(format)) {
+    return packagePromises.get(format);
+  }
+  const task = (async () => {
+    postStatus("installing", { package: spec.name, format });
+    await pyodideInstance.loadPackage("micropip");
+    const micropip = pyodideInstance.pyimport("micropip");
+    await withTimeout(
+      micropip.install(spec.spec), 120000,
+      `Installing ${spec.name} took too long. Check the network connection.`);
+    reloadReportModules();
+  })();
+  packagePromises.set(format, task);
+  try {
+    await task;
+  } catch (error) {
+    packagePromises.delete(format);
+    throw error;
+  }
+}
+
+async function ensureFonts() {
+  if (fontsReady) return;
+  if (!fontsPromise) {
+    fontsPromise = (async () => {
+      postStatus("fonts", {});
+      const siteRoot = new URL("../../", self.location.href);
+      const directory = "/lp_src/assets/fonts";
+      pyodideInstance.FS.mkdirTree(directory);
+      for (const name of FONT_FILES) {
+        const response = await fetch(new URL(`assets/fonts/${name}`, siteRoot));
+        if (!response.ok) {
+          throw new Error(`Could not download ${name} (${response.status}).`);
+        }
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        pyodideInstance.FS.writeFile(`${directory}/${name}`, bytes);
+      }
+      fontsReady = true;
+    })().finally(() => {
+      if (!fontsReady) fontsPromise = null;
+    });
+  }
+  return withTimeout(
+    fontsPromise, 90000, "The report fonts took too long to download.");
+}
+
+async function ensureExtraPackage(format) {
+  if (!pyodideInstance) return;
+  if (format === "pdf" || format === "docx") {
+    await ensurePackage(format);
+    await ensureFonts();
+  } else if (format === "png") {
     try {
       await pyodideInstance.loadPackage("pillow");
     } catch (error) {

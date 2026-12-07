@@ -24,7 +24,7 @@ from .verify_docplex import solve_with_docplex
 
 
 REPORT_FORMATS = ("pdf", "docx", "tex", "latex", "md", "markdown", "csv",
-                  "json", "svg", "png")
+                  "json", "html", "svg", "png")
 REPORT_OPTION_KEYS = ("author", "institution", "date", "paper", "font_size",
                       "colour_mode", "palette", "cover", "toc", "iterations",
                       "sections", "footer", "subtitle")
@@ -227,7 +227,7 @@ def report_payload(fmt, data):
     """Build one report and return ``(bytes, mimetype, filename)``."""
     if fmt not in REPORT_FORMATS:
         raise ApiError("Report format must be pdf, docx, tex, md, csv, json, "
-                       "svg or png.")
+                       "html, svg or png.")
     data = request_data(data)
     lp = load_model(data)
     result = solve(lp)

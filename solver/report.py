@@ -1280,6 +1280,344 @@ def render_markdown(content):
     return "\n".join(lines)
 
 
+HTML_STYLE = """
+:root {
+  --accent: __ACCENT__;
+  --accent-soft: __ACCENT_SOFT__;
+  --text: #1f2328;
+  --muted: #5b6068;
+  --rule: #b9c1bd;
+  --header-bg: __ACCENT__;
+  --header-fg: #ffffff;
+  --zebra: #f7f6f2;
+}
+* { box-sizing: border-box; }
+html { color-scheme: light; }
+body {
+  margin: 0;
+  padding: 28px 34px 40px;
+  background: #ffffff;
+  color: var(--text);
+  font-family: "DejaVu Serif", Georgia, "Times New Roman", serif;
+  font-size: __FONT__px;
+  line-height: 1.45;
+}
+h1, h2, h3, .cover-title, .cover-subtitle, .table-caption, .figure-caption {
+  font-family: "DejaVu Sans", Arial, Helvetica, sans-serif;
+}
+.cover {
+  min-height: 88vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  break-after: page;
+  page-break-after: always;
+  padding: 18mm 0;
+}
+.cover-title {
+  margin: 0;
+  max-width: 170mm;
+  color: var(--accent);
+  font-size: 30px;
+  line-height: 1.16;
+}
+.cover-subtitle {
+  margin: 10px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+  font-weight: 400;
+}
+.cover-bar {
+  width: 70mm;
+  height: 3mm;
+  margin: 16px 0 22px;
+  background: var(--accent);
+}
+.cover-meta { margin: 0 0 18mm; color: var(--text); }
+.cover-meta p { margin: 3px 0; }
+.key-results {
+  width: min(155mm, 100%);
+  border: 1px solid var(--accent);
+  border-collapse: collapse;
+  text-align: left;
+}
+.key-results th, .key-results td { padding: 6px 9px; border-bottom: 1px solid var(--rule); }
+.key-results th {
+  width: 38%;
+  background: var(--accent-soft);
+  color: var(--text);
+  font-family: "DejaVu Sans", Arial, sans-serif;
+}
+.toc { break-after: page; page-break-after: always; }
+.toc h2 { color: var(--accent); font-size: 18px; }
+.toc ol { padding-left: 22px; }
+.toc li { margin: 5px 0; }
+.section { margin: 0 0 26px; }
+.section h2 {
+  margin: 22px 0 10px;
+  padding-bottom: 5px;
+  border-bottom: 1px solid var(--rule);
+  color: var(--accent);
+  font-size: 18px;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+.section h3 {
+  margin: 16px 0 6px;
+  color: var(--text);
+  font-size: 14px;
+}
+.section p { margin: 6px 0; }
+pre, .code {
+  margin: 8px 0 12px;
+  padding: 10px 12px;
+  overflow-x: auto;
+  white-space: pre-wrap;
+  background: var(--accent-soft);
+  border-left: 3px solid var(--accent);
+  font-family: "DejaVu Sans Mono", Consolas, "Liberation Mono", monospace;
+  font-size: 0.86em;
+  line-height: 1.35;
+}
+.model { margin: 10px 0 14px; }
+.model-objective { margin: 0 0 6px; }
+.model-row {
+  display: grid;
+  grid-template-columns: 1fr 8mm 24mm;
+  gap: 4px;
+  align-items: baseline;
+}
+.model-row .lhs { text-align: right; }
+.model-row .op { text-align: center; }
+.model-declaration { margin-top: 6px; }
+table.data {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 4px 0 16px;
+  font-size: 0.9em;
+}
+table.data thead { display: table-header-group; }
+table.data tr { break-inside: avoid; page-break-inside: avoid; }
+table.data th, table.data td {
+  padding: 4px 6px;
+  border: 1px solid var(--rule);
+  vertical-align: top;
+}
+table.data th {
+  background: var(--header-bg);
+  color: var(--header-fg);
+  font-family: "DejaVu Sans", Arial, sans-serif;
+  font-weight: 700;
+  text-align: left;
+}
+table.data tbody tr:nth-child(even) { background: var(--zebra); }
+.table-caption, .figure-caption {
+  margin: 14px 0 5px;
+  color: var(--muted);
+  font-size: 0.88em;
+  break-after: avoid;
+  page-break-after: avoid;
+}
+figure { margin: 0 0 18px; break-inside: avoid; page-break-inside: avoid; }
+figure svg { display: block; width: 100%; height: auto; border: 1px solid var(--rule); }
+.report-footer {
+  margin-top: 26px;
+  padding-top: 8px;
+  border-top: 1px solid var(--rule);
+  color: var(--muted);
+  font-size: 0.82em;
+}
+body.bw {
+  --accent: #000000;
+  --accent-soft: #ededed;
+  --text: #000000;
+  --muted: #333333;
+  --rule: #888888;
+  --header-bg: #dedede;
+  --header-fg: #000000;
+  --zebra: #f4f4f4;
+}
+body.bw .cover-bar { background: #000000; }
+body.bw figure svg { border-color: #888888; }
+@page {
+  size: __PAPER__;
+  margin: 22mm 18mm 20mm 18mm;
+  @top-left {
+    content: "__TITLE__";
+    font-family: "DejaVu Sans", Arial, sans-serif;
+    font-size: 8pt;
+    color: #5b6068;
+  }
+  @top-right {
+    content: "LP Studio";
+    font-family: "DejaVu Sans", Arial, sans-serif;
+    font-size: 8pt;
+    color: #5b6068;
+  }
+  @bottom-left {
+    content: "__FOOTER__";
+    font-family: "DejaVu Serif", Georgia, serif;
+    font-size: 7pt;
+    color: #5b6068;
+  }
+  @bottom-right {
+    content: "Page " counter(page) " / " counter(pages);
+    font-family: "DejaVu Sans", Arial, sans-serif;
+    font-size: 8pt;
+    color: #5b6068;
+  }
+}
+@page :first {
+  @top-left { content: none; }
+  @top-right { content: none; }
+}
+@media print {
+  body { padding: 0; }
+  .cover { min-height: auto; height: auto; }
+  a { color: inherit; text-decoration: none; }
+}
+"""
+
+
+def _html(value):
+    """Escape text for HTML content and attribute values."""
+    return escape(str(value if value is not None else ""), {'"': "&quot;"})
+
+
+def _css_string(value):
+    """Escape a value used inside a CSS string literal."""
+    return str(value).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+
+
+def _html_table(spec, number, labels):
+    """Render one table with a repeated header and a numbered caption."""
+    rows = [f'<div class="table-caption">{_html(labels["table"])} {number} — '
+            f'{_html(spec.get("caption") or "")}</div>' if spec.get("caption") else ""]
+    head = "".join(f"<th>{_html(cell)}</th>" for cell in spec["header"])
+    body = "".join(
+        "<tr>" + "".join(f"<td>{_html(cell)}</td>" for cell in row) + "</tr>"
+        for row in spec["rows"])
+    rows.append(f'<table class="data"><thead><tr>{head}</tr></thead>'
+                f"<tbody>{body}</tbody></table>")
+    return "\n".join(rows)
+
+
+def _html_model(item):
+    """Render the aligned mathematical model or the plain code block."""
+    if item.get("model_rows"):
+        rows = item["model_rows"]
+        lines = [f'<div class="model-objective">{rows["objective"]}</div>',
+                 '<div class="model">']
+        for constraint in rows["constraints"]:
+            lines.append(
+                '<div class="model-row">'
+                f'<span class="lhs">{constraint["lhs"]}</span>'
+                f'<span class="op">{constraint["op"]}</span>'
+                f'<span class="rhs">{constraint["rhs"]}</span>'
+                "</div>")
+        lines.append(f'<div class="model-declaration">{rows["declaration"]}</div>')
+        lines.append("</div>")
+        return "\n".join(lines)
+    if item.get("code"):
+        return f'<pre>{_html(item["code"])}</pre>'
+    return ""
+
+
+def render_html(content):
+    """Return a print-ready, self-contained HTML report.
+
+    It carries exactly the sections, options, cover, table of contents,
+    numbered headings and captions chosen for the PDF, so the browser print
+    dialog can substitute for the PDF when ReportLab cannot be installed.
+    """
+    labels = LABELS[content["language"]]
+    options = content["options"]
+    accents = ACCENTS.get(options.palette, ACCENTS["teal"])
+    accent, _, soft = accents
+    if options.colour_mode == "bw":
+        accent, soft = "#000000", "#ededed"
+    style = (HTML_STYLE
+             .replace("__ACCENT__", accent)
+             .replace("__ACCENT_SOFT__", soft)
+             .replace("__FONT__", str(options.font_size))
+             .replace("__PAPER__", "A4" if options.paper == "A4" else "Letter")
+             .replace("__TITLE__", _css_string(content["title"]))
+             .replace("__FOOTER__", _css_string(labels["footer"])))
+    body = []
+    if options.cover:
+        meta = "".join(
+            f"<p>{_html(label)}: {_html(value)}</p>"
+            for label, value in ((labels["author"], content["cover"]["author"]),
+                                 (labels["institution"], content["cover"]["institution"]),
+                                 (labels["date"], content["cover"]["date"]))
+            if value)
+        key = content["key_results"]
+        body.extend([
+            '<section class="cover">',
+            f'<h1 class="cover-title">{_html(content["cover"]["title"])}</h1>',
+            f'<p class="cover-subtitle">{_html(content["cover"]["subtitle"])}</p>',
+            '<div class="cover-bar"></div>',
+            f'<div class="cover-meta">{meta}</div>',
+            '<table class="key-results"><tbody>',
+            f'<tr><th>{_html(labels["status"])}</th><td>{_html(key["status"])}</td></tr>',
+            f'<tr><th>{_html(labels["objective"])}</th><td>z = {_html(key["z"])}</td></tr>',
+            f'<tr><th>{_html(labels["solution_vector"])}</th><td>{_html(key["solution"])}</td></tr>',
+            f'<tr><th>{_html(labels["binding"])}</th><td>{_html(key["binding"])}</td></tr>',
+            "</tbody></table>",
+            "</section>",
+        ])
+    if options.toc:
+        entries = "".join(
+            f'<li>{_html(item["number"])}. {_html(item["heading"])}</li>'
+            for item in content["sections"])
+        body.append(f'<nav class="toc"><h2>{_html(labels["contents"])}</h2>'
+                    f"<ol>{entries}</ol></nav>")
+    table_number = 0
+    figure_number = 0
+    for item in content["sections"]:
+        body.append(f'<section class="section" id="section-{item["number"]}">')
+        body.append(f'<h2>{_html(item["number"])}. {_html(item["heading"])}</h2>')
+        for paragraph in item["paragraphs"]:
+            body.append(f"<p>{_html(paragraph)}</p>")
+        model = _html_model(item)
+        if model:
+            body.append(model)
+        for spec in item["tables"]:
+            table_number += 1
+            body.append(_html_table(spec, table_number, labels))
+        if item.get("graph"):
+            figure_number += 1
+            svg = graph_svg(item["graph"], width=720, height=480)
+            body.extend([
+                "<figure>",
+                f'<div class="figure-caption">{_html(labels["figure"])} '
+                f'{figure_number} — {_html(labels["graph"])}</div>',
+                svg,
+                "</figure>",
+            ])
+        body.append("</section>")
+    if content["footer_text"]:
+        body.append(f'<footer class="report-footer">{_html(content["footer_text"])}</footer>')
+    body_class = "bw" if options.colour_mode == "bw" else "colour"
+    return "\n".join([
+        "<!DOCTYPE html>",
+        '<html lang="' + content["language"] + '">',
+        "<head>",
+        '<meta charset="utf-8">',
+        '<meta name="viewport" content="width=device-width, initial-scale=1">',
+        f"<title>{_html(content['title'])}</title>",
+        f"<style>{style}</style>",
+        "</head>",
+        f'<body class="{body_class}">',
+        *body,
+        "</body>",
+        "</html>",
+        "",
+    ])
+
+
 def render_csv(content):
     """Return every table of the report as concatenated CSV sections."""
     buffer = __import__("io").StringIO()
@@ -1481,11 +1819,13 @@ def build_report(lp, fmt="pdf", result=None, notes="", lang="fr", title=None,
         return render_markdown(content)
     if fmt == "csv":
         return render_csv(content)
+    if fmt == "html":
+        return render_html(content)
     if fmt == "svg":
         return graph_svg(graphical)
     if fmt == "png":
         return graph_png(graphical)
-    raise ValueError("fmt must be pdf, docx, tex, md, csv, json, svg or png.")
+    raise ValueError("fmt must be pdf, docx, tex, md, csv, json, html, svg or png.")
 
 
 def build_export(lp, fmt, result=None, lang="fr", notes="", title=None,
@@ -1524,6 +1864,7 @@ def report_mimetype(fmt):
         "markdown": ("text/markdown", "md"),
         "csv": ("text/csv", "csv"),
         "json": ("application/json", "json"),
+        "html": ("text/html", "html"),
         "svg": ("image/svg+xml", "svg"),
         "png": ("image/png", "png"),
     }[fmt]

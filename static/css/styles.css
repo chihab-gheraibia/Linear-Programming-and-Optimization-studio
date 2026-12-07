@@ -322,6 +322,8 @@ input[type="range"] { width: 100%; accent-color: var(--accent); }
 .toast { padding: 11px 15px; border-radius: 10px; background: var(--surface); border: 1px solid var(--border); box-shadow: var(--shadow); max-width: 340px; }
 .toast.error { border-color: var(--danger); color: var(--danger); }
 .toast.success { border-color: var(--success); color: var(--success); }
+.toast.warn { border-color: var(--warning, #b45309); color: var(--warning, #b45309); }
+.toast.progress { border-color: var(--accent); color: var(--accent-text); }
 
 .summary { line-height: 1.7; }
 .summary p { margin-bottom: 10px; }
@@ -390,15 +392,38 @@ dialog.report-dialog::backdrop { background: var(--overlay); }
 }
 
 @media print {
+  @page {
+    size: A4;
+    margin: 20mm 18mm 18mm 18mm;
+    @top-left { content: "LP Studio"; font-family: "DejaVu Sans", Arial, sans-serif; font-size: 8pt; color: #444; }
+    @top-right { content: "Solution report"; font-family: "DejaVu Sans", Arial, sans-serif; font-size: 8pt; color: #444; }
+    @bottom-right { content: "Page " counter(page) " / " counter(pages); font-family: "DejaVu Sans", Arial, sans-serif; font-size: 8pt; color: #444; }
+  }
   body { background: var(--print-bg); color: var(--print-text); }
   .topbar, .stepper, .page, .toasts { display: none !important; }
-  .print-report { display: block; }
-  .print-report h1, .print-report h2 { margin-top: 18px; }
+  .print-report { display: block; counter-reset: report-section; }
+  .print-report h1 { margin: 0 0 14px; font-family: "DejaVu Sans", Arial, sans-serif; color: #000; }
+  .print-report h2 {
+    margin-top: 20px;
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--print-border);
+    font-family: "DejaVu Sans", Arial, sans-serif;
+    color: #000;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+  .print-report h2::before { counter-increment: report-section; content: counter(report-section) ". "; }
   .print-report pre { white-space: pre-wrap; font-family: var(--mono); }
   .print-report table { width: 100%; border-collapse: collapse; margin: 10px 0; }
+  .print-report thead { display: table-header-group; }
+  .print-report tr, .print-report figure, .print-report svg { break-inside: avoid; page-break-inside: avoid; }
   .print-report th, .print-report td { border: 1px solid var(--print-border); padding: 5px; text-align: left; }
-  .print-report svg { max-width: 100%; }
-  .print-report .constraint-line { stroke: var(--print-text) !important; }
-  .print-report .feasible-region { fill: none !important; stroke: var(--print-text) !important; }
+  .print-report caption, .print-report figcaption { font-family: "DejaVu Sans", Arial, sans-serif; color: #333; text-align: left; }
+  .print-report svg { max-width: 100%; height: auto; }
+  .print-report .constraint-line, .print-report .axis { stroke: var(--print-text) !important; }
+  .print-report .grid-line { stroke: #bbb !important; }
+  .print-report .feasible-region { fill: #ededed !important; stroke: var(--print-text) !important; }
   .print-report .objective-line { stroke: var(--print-text) !important; }
+  .print-report .graph-vertex { fill: #fff !important; stroke: var(--print-text) !important; }
+  .print-report .graph-vertex.is-optimal { fill: var(--print-text) !important; }
 }

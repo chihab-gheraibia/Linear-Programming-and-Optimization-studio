@@ -5,6 +5,7 @@ Pyodide. This script assembles a self-contained ``_site`` directory:
 
 * ``index.html`` – the Flask template with ``url_for`` links resolved;
 * ``static/`` – CSS, JavaScript and the Pyodide worker;
+* ``assets/fonts/`` – the DejaVu fonts, fetched only for a PDF/DOCX export;
 * ``solver.zip`` – the ``solver`` package loaded by the worker;
 * ``.nojekyll`` – tells GitHub Pages not to run Jekyll.
 
@@ -54,6 +55,7 @@ def build_site():
         shutil.rmtree(SITE)
     (SITE / "static").parent.mkdir(parents=True, exist_ok=True)
     shutil.copytree(ROOT / "static", SITE / "static")
+    shutil.copytree(ROOT / "assets" / "fonts", SITE / "assets" / "fonts")
 
     html = render_template(TEMPLATE.read_text(encoding="utf-8"))
     (SITE / "index.html").write_text(html, encoding="utf-8")
